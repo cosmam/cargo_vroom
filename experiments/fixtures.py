@@ -109,7 +109,7 @@ def commit(path, message, run):
 
 
 @contextmanager
-def serve_git(base):
+def serve_git(base, repository="vroom-source"):
     process = subprocess.Popen([
         "git", "daemon", "--listen=127.0.0.1", f"--port={GIT_PORT}",
         f"--base-path={base}", "--export-all", str(base),
@@ -118,7 +118,7 @@ def serve_git(base):
         for _ in range(50):
             if process.poll() is not None:
                 raise RuntimeError("Git fixture daemon exited")
-            ready = subprocess.run(["git", "ls-remote", GIT_URL], capture_output=True, timeout=5)
+            ready = subprocess.run(["git", "ls-remote", f"git://127.0.0.1:{GIT_PORT}/{repository}"], capture_output=True, timeout=5)
             if ready.returncode == 0:
                 break
             time.sleep(0.1)

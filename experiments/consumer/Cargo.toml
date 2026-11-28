@@ -1,0 +1,28 @@
+[package]
+name = "vroom-consumer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "fixtures/unbuildable.rs"
+
+[features]
+default = ["build"]
+build = ["dep:vroom-native", "dep:vroom-source"]
+test = ["dep:vroom-tool"]
+coverage = ["dep:vroom-coverage"]
+install = ["dep:vroom-shared"]
+package = ["dep:vroom-package"]
+rhel8 = ["dep:vroom-platform-rhel8"]
+rhel9 = ["dep:vroom-platform-rhel9"]
+
+[dependencies]
+vroom-native = { version = "1", registry = "vroom", optional = true }
+vroom-shared = { version = "1", registry = "vroom", optional = true }
+vroom-tool = { version = "1", registry = "vroom", optional = true }
+vroom-coverage = { version = "1", registry = "vroom", optional = true }
+vroom-package = { version = "=1.0.0", registry = "vroom", optional = true }
+vroom-platform-rhel8 = { version = "1", registry = "vroom", optional = true }
+vroom-platform-rhel9 = { version = "1", registry = "vroom", optional = true }
+vroom-source = { git = "git://127.0.0.1:18083/vroom-source", branch = "main", optional = true }

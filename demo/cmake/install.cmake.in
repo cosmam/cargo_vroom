@@ -1,0 +1,8 @@
+include("@input_check@")
+string(RANDOM scratch)
+set(metadata "@CMAKE_CURRENT_BINARY_DIR@/install-${scratch}.json")
+cargo_resolve(MANIFEST "@CARGO_INPUT_MANIFEST@" NO_DEFAULT_FEATURES FEATURES install OUTPUT "${metadata}")
+cargo_get_path(vroom-demo-runtime runtime)
+file(REMOVE "${metadata}")
+include("@input_check@")
+file(INSTALL "${runtime}/share/runtime.conf" DESTINATION "${CMAKE_INSTALL_PREFIX}/share/vroom-demo")

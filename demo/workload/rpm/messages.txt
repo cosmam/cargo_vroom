@@ -1,0 +1,2 @@
+shipment_accepted=Shipment accepted
+shipment_rejected=Shipment exceeds maximum weight

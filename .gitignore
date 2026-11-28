@@ -6,3 +6,6 @@
 /.cargo/
 __pycache__/
 *.pyc
+/.pass3/
+/build-test/
+/install/
