@@ -86,11 +86,12 @@ class Campaign:
     locked_packages = staticmethod(locked_packages)
     package_versions = staticmethod(package_versions)
 
-    def __init__(self, directory, services, proxy, token, reader):
+    def __init__(self, directory, services, proxy, token, reader, *, index=INDEX):
         self.directory = directory
         self.proxy = proxy
         self.token = token
         self.reader = reader
+        self.index = index
         self.git_base = directory / "git"
         self.git_path = self.git_base / "vroom-source"
         self.git_server = ExitStack()
@@ -121,7 +122,7 @@ class Campaign:
         home = self.directory / "cargo" / name
         home.mkdir(parents=True)
         (home / "config.toml").write_text(f"""[registries.vroom]
-index = "{INDEX}"
+index = "{self.index}"
 credential-provider = "cargo:token"
 
 [net]
@@ -129,14 +130,17 @@ retry = 0
 """)
         return home
 
-    def cargo(self, home, *args, cwd=ROOT, token=None, check=False):
-        cwd = cargo_workdir(cwd)
+    def cargo_env(self, home, token=None):
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("CARGO_") and key != "VROOM_NEXUS_PASSWORD"}
         env.update(CARGO_HOME=str(home), CARGO_TERM_COLOR="never", NO_PROXY="127.0.0.1")
         if token or self.reader:
             env["CARGO_REGISTRIES_VROOM_TOKEN"] = token or self.reader
-        result = self.run("cargo", *args, cwd=cwd, env=env, check=check)
+        return env
+
+    def cargo(self, home, *args, cwd=ROOT, token=None, check=False):
+        cwd = cargo_workdir(cwd)
+        result = self.run("cargo", *args, cwd=cwd, env=self.cargo_env(home, token), check=check)
         self.proxy.finish_requests()
         return result
 

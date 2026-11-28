@@ -1,0 +1,6 @@
+include("@VROOM_CHECK_INPUTS@")
+cargo_resolve(MANIFEST "@VROOM_ROOT@/Cargo.toml" NO_DEFAULT_FEATURES
+    FEATURES package OUTPUT "@CMAKE_CURRENT_BINARY_DIR@/cargo-package-metadata.json")
+cargo_get_path(vroom-package package)
+include("@VROOM_CHECK_INPUTS@")
+file(COPY "${package}/share/package" DESTINATION "${CPACK_TEMPORARY_DIRECTORY}/share")

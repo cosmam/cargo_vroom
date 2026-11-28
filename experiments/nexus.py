@@ -125,9 +125,10 @@ def start(repository):
 class RegistryProxy(ThreadingHTTPServer):
     allow_reuse_address = True
 
-    def __init__(self, backend):
+    def __init__(self, backend, repository):
         super().__init__(("127.0.0.1", urlsplit(PROXY).port), RegistryHandler)
         self.backend = backend
+        self.repository = repository
         self.requests = []
         self.fault = None
         self.pending = 0
@@ -171,10 +172,10 @@ class RegistryHandler(BaseHTTPRequestHandler):
         self.forward()
 
     def forward(self):
-        if not self.path.startswith(REPOSITORY + "/"):
+        if not self.path.startswith(self.server.repository + "/"):
             self.send_error(404)
             return
-        route = self.path.removeprefix(REPOSITORY)
+        route = self.path.removeprefix(self.server.repository)
         if route.startswith("/vr/oo/"):
             kind, package = "index", route.rsplit("/", 1)[-1]
         elif route.endswith("/download") and route.startswith(("/crates/", "/api/v1/crates/")):
@@ -209,8 +210,8 @@ class RegistryHandler(BaseHTTPRequestHandler):
             for key in ("dl", "api"):
                 if config.get(key):
                     config[key] = config[key].replace(NEXUS + self.server.backend,
-                                                      PROXY + REPOSITORY)
-                    assert config[key].startswith(PROXY + REPOSITORY), config[key]
+                                                      PROXY + self.server.repository)
+                    assert config[key].startswith(PROXY + self.server.repository), config[key]
             body = json.dumps(config).encode()
 
         complete = False
@@ -233,8 +234,8 @@ class RegistryHandler(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def observe_registry(backend):
-    with RegistryProxy(backend) as proxy:
+def observe_registry(backend, repository=REPOSITORY):
+    with RegistryProxy(backend, repository) as proxy:
         thread = Thread(target=proxy.serve_forever, daemon=True)
         thread.start()
         try:

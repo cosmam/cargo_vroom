@@ -1,4 +1,5 @@
 /.pass1/
+/.pass2/
 /Cargo.lock
 /target/
 /build/
