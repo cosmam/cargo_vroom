@@ -8,7 +8,7 @@ import json
 import os
 import secrets
 import subprocess
-from threading import Thread
+from threading import Condition, Thread
 import time
 from urllib.error import URLError
 from urllib.parse import urlsplit
@@ -49,7 +49,7 @@ def admin_token():
     password = os.environ.get("VROOM_NEXUS_PASSWORD")
     if not password:
         password = compose("exec", "-T", "nexus", "cat", "/nexus-data/admin.password",
-                           capture_output=True).stdout.strip()
+                           stdin=subprocess.DEVNULL, capture_output=True).stdout.strip()
     return basic_token("admin", password)
 
 
@@ -130,6 +130,26 @@ class RegistryProxy(ThreadingHTTPServer):
         self.backend = backend
         self.requests = []
         self.fault = None
+        self.pending = 0
+        self.idle = Condition()
+
+    def process_request(self, request, client_address):
+        with self.idle:
+            self.pending += 1
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self.idle:
+                self.pending -= 1
+                self.idle.notify_all()
+
+    def finish_requests(self):
+        with self.idle:
+            if not self.idle.wait_for(lambda: self.pending == 0, timeout=65):
+                raise RuntimeError("Registry requests did not finish")
 
     @contextmanager
     def block(self, kind, package):
@@ -193,16 +213,23 @@ class RegistryHandler(BaseHTTPRequestHandler):
                     assert config[key].startswith(PROXY + REPOSITORY), config[key]
             body = json.dumps(config).encode()
 
-        self.server.requests.append({
-            "method": self.command, "path": route, "kind": kind, "package": package,
-            "status": status, "bytes": len(body), "injected": injected,
-        })
-        self.send_response(status)
-        for key, value in response_headers.items():
-            self.send_header(key, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        complete = False
+        try:
+            self.send_response(status)
+            for key, value in response_headers.items():
+                self.send_header(key, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            complete = True
+        except (BrokenPipeError, ConnectionResetError):
+            # Cargo may cancel other requests after a resolution error.
+            pass
+        finally:
+            self.server.requests.append({
+                "method": self.command, "path": route, "kind": kind, "package": package,
+                "status": status, "bytes": len(body), "complete": complete, "injected": injected,
+            })
 
 
 @contextmanager

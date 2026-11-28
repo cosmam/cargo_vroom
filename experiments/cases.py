@@ -19,7 +19,7 @@ def features(*names):
 
 def successful_archives(evidence):
     return {req["package"] for req in evidence["requests"]
-            if req["kind"] == "archive" and req["status"] == 200}
+            if req["kind"] == "archive" and req["status"] == 200 and req["complete"]}
 
 
 def archives(evidence, names):
@@ -93,6 +93,11 @@ def failures(c):
                                     *META, "--locked", *features(scope), expect=False)
             assert hits(evidence, "archive", crate), evidence
 
+    with c.proxy.block("archive", "vroom-package"):
+        evidence, _ = c.measure("package-archive-fetch", c.home("archive-fetch"),
+                                "fetch", "--locked", expect=False)
+        assert hits(evidence, "archive", "vroom-package"), evidence
+
     warm = c.home("package-index-warm")
     c.measure("package-index-prime", warm, *META, "--locked", expect=True)
     full = c.home("package-index-all-warm")
@@ -109,8 +114,8 @@ def failures(c):
             if remove_lock:
                 c.lock.unlink()
             evidence, _ = c.measure(f"package-index-{label}", home, *META, *flags,
-                                    expect=False if label.startswith("cold") else None)
-            if label.startswith("cold"):
+                                    expect=label in {"warm-locked", "warm-frozen"})
+            if label.endswith("unlocked") or label == "cold-locked":
                 assert hits(evidence, "index", "vroom-package"), evidence
             if "--frozen" in flags:
                 assert not evidence["requests"], evidence
@@ -200,13 +205,15 @@ def git(c):
     try:
         assert c.run("git", "ls-remote", GIT_URL, check=False).returncode != 0
         evidence, _ = c.measure("git-inactive-cold-locked", c.home("git-inactive-locked"),
-                                *META, "--locked", *features("coverage"))
+                                *META, "--locked", *features("coverage"), expect=False)
+        assert "vroom-source" in evidence["stderr"], evidence
+        warm, _ = c.measure("git-inactive-warm-locked", home, *META, "--locked",
+                            *features("coverage"), expect=True)
+        assert successful_archives(warm) == {"vroom-coverage"}, warm
         c.lock.unlink()
         missing, _ = c.measure("git-inactive-no-lock", c.home("git-inactive-no-lock"),
                                *META, *features("coverage"), expect=False)
         assert "vroom-source" in missing["stderr"] and "failed to clone" in missing["stderr"], missing
-        if evidence["exit"]:
-            assert "vroom-source" in evidence["stderr"], evidence
     finally:
         c.git_up()
 

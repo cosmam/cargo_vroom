@@ -117,7 +117,9 @@ retry = 0
         env.update(CARGO_HOME=str(home), CARGO_TERM_COLOR="never", NO_PROXY="127.0.0.1")
         if token or self.reader:
             env["CARGO_REGISTRIES_VROOM_TOKEN"] = token or self.reader
-        return self.run("cargo", *args, cwd=cwd, env=env, check=False)
+        result = self.run("cargo", *args, cwd=cwd, env=env, check=False)
+        self.proxy.finish_requests()
+        return result
 
     def git_up(self):
         self.git_server.enter_context(serve_git(self.git_base))
@@ -125,17 +127,17 @@ retry = 0
     def git_down(self):
         self.git_server.close()
 
-    def publish(self, name, version, *, size=1, reject_bad_token=False):
+    def publish(self, name, version, *, size=1, reject_reader=False):
         crate = make_package(self.directory / "producer", name, version, self.run, size=size)
         args = ("publish", "--registry", "vroom", "--no-verify")
         start = len(self.proxy.requests)
-        if reject_bad_token:
-            rejected = self.cargo(self.publish_home, *args, cwd=crate,
-                                  token="Basic bnVsbDpudWxs")
+        if reject_reader:
+            assert self.reader, "Nexus did not advertise authenticated Cargo reads"
+            rejected = self.cargo(self.publish_home, *args, cwd=crate, token=self.reader)
             rejected_requests = self.proxy.requests[start:]
             self.log("publishes.jsonl", {"package": "vroom-" + name, "version": version,
                                          "exit": rejected.returncode, "requests": rejected_requests,
-                                         "bad_token": True})
+                                         "reader_token": True})
             assert rejected.returncode and any(req["kind"] == "publish" and
                                                req["status"] in {401, 403}
                                                for req in rejected_requests), rejected.stderr
@@ -187,7 +189,7 @@ retry = 0
 
     def baseline(self):
         for name, version in BASE_PACKAGES:
-            self.publish(name, version, reject_bad_token=(name, version) == BASE_PACKAGES[0])
+            self.publish(name, version, reject_reader=(name, version) == BASE_PACKAGES[0])
         self.initial_commit = create_git(self.git_path, self.run)
         self.git_up()
         LOCK.unlink(missing_ok=True)
