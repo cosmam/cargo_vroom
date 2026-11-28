@@ -39,7 +39,7 @@ The prohibitions above remain in force, including no merge without review, no de
 - [Pass 1 — Experimental validation](instructions/pass-1.md) ([issue #1](https://github.com/cosmam/cargo_vroom/issues/1))
 - [Pass 2 — Reusable Cargo integration](instructions/pass-2.md) ([issue #2](https://github.com/cosmam/cargo_vroom/issues/2))
 - [Pass 3 — End-to-end Cargo demonstration](instructions/pass-3.md) ([issue #3](https://github.com/cosmam/cargo_vroom/issues/3))
-- Pass 4 — issue #4; instructions follow Pass 3 review.
+- [Pass 4 — Simplify and qualify the Cargo demonstration](instructions/pass-4.md) ([issue #4](https://github.com/cosmam/cargo_vroom/issues/4))
 - Conda — issue #6; early feasibility may start after Pass 1 review when assigned; full demonstration reuses Pass 3 fixtures.
 - Pixi — issue #7; reuse the Conda packages and shared native workload.
 - Final comparison — issue #8; follows review of all three demonstrations.
