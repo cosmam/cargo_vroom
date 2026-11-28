@@ -1,5 +1,10 @@
-cmake_minimum_required(VERSION 3.27)
-include("@VROOM_ROOT@/cmake/CargoDependencies.cmake")
+include("@VROOM_CHECK_INPUTS@")
+if(EXISTS "${VROOM_BUILT_EXECUTABLE}" AND EXISTS "${VROOM_BUILT_EXECUTABLE}.cargo-inputs")
+    file(READ "${VROOM_BUILT_EXECUTABLE}.cargo-inputs" built_inputs)
+endif()
+if(NOT DEFINED built_inputs OR NOT built_inputs STREQUAL "@CARGO_INPUT_IDENTITY@")
+    message(FATAL_ERROR "The executable was not built with the configured Cargo inputs. Reconfigure and rebuild before installing or packaging.")
+endif()
 string(RANDOM scratch)
 set(metadata "@CMAKE_CURRENT_BINARY_DIR@/install-${scratch}.json")
 cargo_resolve(MANIFEST "@VROOM_ROOT@/Cargo.toml" NO_DEFAULT_FEATURES
@@ -13,5 +18,6 @@ execute_process(
             "${shared}/payload.tar" "${unpacked}"
     COMMAND_ERROR_IS_FATAL ANY
 )
+include("@VROOM_CHECK_INPUTS@")
 file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/lib" TYPE DIRECTORY FILES "${unpacked}/lib/")
 file(REMOVE_RECURSE "${unpacked}")

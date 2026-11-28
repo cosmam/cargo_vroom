@@ -1,0 +1,3 @@
+cmake_minimum_required(VERSION 3.27)
+include("@VROOM_ROOT@/cmake/CargoDependencies.cmake")
+cargo_check_inputs("@CARGO_INPUT_MANIFEST@" "@CARGO_INPUT_LOCK@" "@CARGO_INPUT_IDENTITY@")

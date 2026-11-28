@@ -52,33 +52,52 @@ class Smoke:
             assert requested == set(archives), requests
         return result
 
-    def publish(self):
-        for name, version in BASE_PACKAGES:
-            crate = make_package(self.directory / "producer", name, version, self.run)
-            payload, options = crate, []
-            if name == "tool":
-                (crate / "Cargo.toml").unlink()
-                (crate / "stub.rs").unlink()
-                (crate / ".tool-marker").write_text("Unlisted hidden file in prepared payload\n")
-            elif name == "shared":
-                payload = crate / "distribution"
-                shutil.copytree(crate / "lib", payload / "lib", symlinks=True)
-                template = crate / "Cargo.toml"
-                manifest = template.read_text().splitlines()
-                template.write_text("\n".join(
-                    'include = ["stub.rs", "payload.tar"]' if line.startswith("include = ") else line
-                    for line in manifest
-                ) + "\n")
-                options = ["--manifest", template, "--tar"]
-            before = self.snapshot(payload)
-            request_start = len(self.proxy.requests)
-            self.command(self.campaign.publish_home, sys.executable, PUBLISH, payload,
-                         f"vroom-{name}", version, "--registry", "vroom", *options,
-                         token=self.campaign.token)
-            assert self.snapshot(payload) == before
-            request = self.proxy.requests[request_start:]
-            assert any(item["kind"] == "publish" and item["status"] == 200 for item in request), request
-            self.campaign.packages[(name, version)] = crate
+    def publish(self, name, version):
+        crate = make_package(self.directory / "producer", name, version, self.run)
+        payload, options = crate, []
+        manifest = crate / "Cargo.toml"
+        if name == "tool":
+            manifest.unlink()
+            (crate / "stub.rs").unlink()
+            (crate / ".tool-marker").write_text("Unlisted hidden file in prepared payload\n")
+            (crate / "CMakeLists.txt").write_text('message(FATAL_ERROR "Tool CMakeLists must stay inert")\n')
+        elif name == "shared":
+            payload = crate / "distribution"
+            shutil.copytree(crate / "lib", payload / "lib", symlinks=True)
+            manifest.write_text("\n".join(
+                'include = ["stub.rs", "payload.tar"]' if line.startswith("include = ") else line
+                for line in manifest.read_text().splitlines()
+            ) + "\n")
+            options = ["--manifest", manifest, "--tar"]
+        elif name == "common":
+            # Pass 2 builds a real transitive library. Keep the Pass 1 fixtures separate.
+            (crate / "CMakeLists.txt").write_text("add_library(vroom_common STATIC common.cpp)\n")
+            adjustment = int(version == "1.2.0")
+            (crate / "common.cpp").write_text(f"int vroom_adjustment() {{ return {adjustment}; }}\n")
+            manifest.write_text(manifest.read_text().replace(
+                'include = [', 'include = ["CMakeLists.txt", "common.cpp", '
+            ))
+        elif name == "native" or name.startswith("platform-"):
+            cmake = crate / "CMakeLists.txt"
+            target = "vroom_native" if name == "native" else "vroom_variant"
+            cmake.write_text(cmake.read_text().replace("vroom_native", target) +
+                             'if(NOT TARGET vroom_common)\n'
+                             '    message(FATAL_ERROR "vroom_common must be integrated first")\n'
+                             'endif()\n'
+                             f'target_link_libraries({target} INTERFACE vroom_common)\n')
+        if name in {"common", "native"}:
+            with manifest.open("a") as f:
+                f.write("\n[package.metadata.vroom]\ncmake = true\n")
+
+        before = self.snapshot(payload)
+        request_start = len(self.proxy.requests)
+        self.command(self.campaign.publish_home, sys.executable, PUBLISH, payload,
+                     f"vroom-{name}", version, "--registry", "vroom", *options,
+                     token=self.campaign.token)
+        assert self.snapshot(payload) == before
+        request = self.proxy.requests[request_start:]
+        assert any(item["kind"] == "publish" and item["status"] == 200 for item in request), request
+        self.campaign.packages[(name, version)] = crate
 
     @staticmethod
     def snapshot(root):
@@ -97,7 +116,8 @@ class Smoke:
         assert self.lock.read_bytes() == self.baseline, "Cargo.lock changed during locked acquisition"
 
     def bootstrap(self):
-        self.publish()
+        for name, version in BASE_PACKAGES:
+            self.publish(name, version)
 
         def git_run(*args, **kwargs):
             env = dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00Z",
@@ -118,10 +138,10 @@ class Smoke:
         for program in (cmake, cpack, ctest):
             self.command(home, program, "--version")
         expected = ("common", "native", "platform-" + platform) + (("tool",) if testing else ())
+        options = ("-DBUILD_TESTING=ON",) if testing else ()
         with self.proxy.block("archive", "vroom-package"):
             self.command(home, cmake, "-S", self.consumer / "smoke/pass2", "-B", build,
-                         f"-DBUILD_TESTING={'ON' if testing else 'OFF'}", f"-DVROOM_PLATFORM={platform}",
-                         archives=expected)
+                         f"-DVROOM_PLATFORM={platform}", *options, archives=expected)
             self.command(home, cmake, "--build", build)
             executable = build / "vroom-smoke"
             assert self.command(home, executable).stdout.strip() == "42"
@@ -130,7 +150,7 @@ class Smoke:
             )
             if testing:
                 self.command(home, ctest, "--test-dir", build, "--output-on-failure")
-            self.check_graph(home, build / "cargo-metadata.json", testing)
+            self.check_graph(home, build / "cargo-metadata.json", platform, testing)
             destdir = self.directory / f"dest-{platform}"
             self.command(home, cmake, "--install", build, "--prefix", "/opt/vroom",
                          DESTDIR=str(destdir), archives=("shared",))
@@ -141,13 +161,14 @@ class Smoke:
             shared = installed / "lib"
             self.check_shared(shared)
 
-            times = [path.stat().st_mtime_ns for path in (executable, build / "CMakeCache.txt")]
+            build_outputs = (executable, build / "CMakeCache.txt", build / "cargo-metadata.json")
+            times = [path.stat().st_mtime_ns for path in build_outputs]
             config = build / "CPackConfig.cmake"
             self.command(home, cpack, "--config", config, "-B", build / "packages",
                          archives=("package",), error="failed to download")
         self.command(home, cpack, "--config", config, "-B", build / "packages",
                      archives=("package",))
-        assert times == [path.stat().st_mtime_ns for path in (executable, build / "CMakeCache.txt")]
+        assert times == [path.stat().st_mtime_ns for path in build_outputs]
         with tarfile.open(build / "packages/vroom-pass2.tar.gz") as archive:
             names = {member.name.rstrip("/") for member in archive}
             binary = next(name for name in names if name.endswith("/bin/vroom-smoke"))
@@ -168,16 +189,31 @@ class Smoke:
         print(f"{cmake}: {platform} build, install and CPack passed", flush=True)
         return home
 
-    def check_graph(self, home, metadata_path, testing):
+    def check_graph(self, home, metadata_path, platform, testing):
         metadata = json.loads(metadata_path.read_text())
-        native, source, common = (
-            next(item for item in metadata["packages"] if item["name"] == f"vroom-{name}")
-            for name in ("native", "source", "common")
+        packages = {item["name"]: item for item in metadata["packages"]}
+        native, source, common, variant = (
+            packages[f"vroom-{name}"] for name in ("native", "source", "common", "platform-" + platform)
         )
         dependencies = {node["id"]: node["dependencies"] for node in metadata["resolve"]["nodes"]}
         assert native["id"] in dependencies[source["id"]]
         assert native["id"] in dependencies[metadata["resolve"]["root"]]
+        assert common["id"] not in dependencies[metadata["resolve"]["root"]]
         assert common["id"] in dependencies[native["id"]]
+        assert common["id"] in dependencies[variant["id"]]
+        assert common["metadata"]["vroom"]["cmake"] is True
+        if testing:
+            tool = packages["vroom-tool"]
+            assert tool["id"] in dependencies[metadata["resolve"]["root"]]
+            # Exercise an unmarked tool on a reachable edge as well as in the real test scope.
+            dependencies[native["id"]].append(tool["id"])
+            metadata_path = self.directory / "unmarked-tool-edge.json"
+            metadata_path.write_text(json.dumps(metadata))
+        result = self.download(home, "--from-metadata", metadata_path, "--libraries",
+                               "vroom-source", "vroom-platform-" + platform)
+        assert json.loads(result.stdout) == [
+            str(Path(package["manifest_path"]).parent) for package in (common, native, source, variant)
+        ]
         assert native["source"].startswith("sparse+") and common["version"] == "1.1.0"
         assert source["source"].endswith("#" + self.revision)
         names = ["native", "tool"] if testing else ["native"]
@@ -263,10 +299,72 @@ class Smoke:
             result = self.download(home, "--package", "vroom-common",
                                    archives=("common", "native"), error="Ambiguous Cargo package")
             assert all(f"vroom-common@{version}" in result.stderr for version in ("1.1.0", "2.0.0"))
+            self.download(home, "--libraries", "vroom-source", error="Ambiguous Cargo package vroom-common")
         finally:
             self.manifest.write_text(manifest)
             self.lock.write_bytes(self.baseline)
         print("Missing/stale locks, ambiguous IDs and incompatible variants were rejected", flush=True)
+
+    def changed_inputs(self, cmake, platform, home):
+        build = self.directory / f"build-{platform}"
+        metadata = build / "cargo-metadata.json"
+        manifest = self.manifest.read_bytes()
+        cpack = cmake.with_name("cpack")
+        install = self.directory / f"stale-install-{platform}"
+        packages = self.directory / f"stale-packages-{platform}"
+
+        def reject(message):
+            start_at = len(self.proxy.requests)
+            self.command(home, cmake, "--install", build, "--prefix", install, error=message)
+            self.command(home, cpack, "--config", build / "CPackConfig.cmake", "-B", packages,
+                         error=message)
+            assert len(self.proxy.requests) == start_at
+            assert not install.exists()
+            assert not packages.exists() or not list(packages.rglob("*"))
+
+        changed = "Cargo.toml or Cargo.lock changed since configuration"
+        try:
+            self.lock.unlink()
+            reject("Missing Cargo input")
+            self.lock.write_bytes(self.baseline)
+
+            self.manifest.write_bytes(manifest + b"\n# Manifest-only review test\n")
+            self.locked()
+            reject(changed)
+            before = metadata.stat().st_mtime_ns
+            self.command(home, cmake, "--build", build)
+            assert metadata.stat().st_mtime_ns > before
+            assert self.command(home, build / "vroom-smoke").stdout.strip() == "42"
+            self.manifest.write_bytes(manifest)
+            self.command(home, cmake, "--build", build)
+
+            self.command(home, "cargo", "update", "-p", "vroom-common", "--precise", "1.2.0")
+            updated_lock = self.lock.read_bytes()
+            assert updated_lock != self.baseline and self.manifest.read_bytes() == manifest
+            reject(changed)
+            self.command(home, cmake, "--build", build, archives=("common",))
+            common = self.path(home, metadata, "vroom-common")
+            assert "Fixture version 1.2.0" in (common / "include/common.h").read_text()
+            assert self.command(home, build / "vroom-smoke").stdout.strip() == "43"
+            if (build / "CTestTestfile.cmake").exists():
+                self.command(home, cmake.with_name("ctest"), "--test-dir", build, "--output-on-failure")
+            self.command(home, cmake, "--install", build, "--prefix", install)
+            self.command(home, cpack, "--config", build / "CPackConfig.cmake", "-B", packages)
+            assert self.command(home, install / "bin/vroom-smoke").stdout.strip() == "43"
+            assert (packages / "vroom-pass2.tar.gz").is_file()
+            assert self.lock.read_bytes() == updated_lock
+
+            # Reconfiguring alone cannot make an already-linked executable current.
+            self.manifest.write_bytes(manifest + b"\n# Configure without building\n")
+            self.command(home, cmake, "-S", self.consumer / "smoke/pass2", "-B", build)
+            fresh = self.directory / f"unbuilt-install-{platform}"
+            self.command(home, cmake, "--install", build, "--prefix", fresh,
+                         error="The executable was not built with the configured Cargo inputs")
+            assert not fresh.exists()
+        finally:
+            self.manifest.write_bytes(manifest)
+            self.lock.write_bytes(self.baseline)
+        print(f"{cmake}: deferred checks and incremental rebuild with vroom-common 1.2.0 passed", flush=True)
 
     def rejected_archives(self):
         for name, link in (("../escaped", None), ("/absolute", None), ("link", "../escaped")):
@@ -325,10 +423,13 @@ def main():
                         ("ar", "--version"), ("docker", "compose", "version"), ("git", "--version")):
             smoke.command(smoke.manifest_home, *command)
         warm = smoke.native(current_cmake, "rhel9", False)
-        smoke.native(cmake327, "rhel8", True)
+        testing = smoke.native(cmake327, "rhel8", True)
         smoke.scopes(warm)
         smoke.rejected_inputs(cmake327)
         smoke.rejected_archives()
+        smoke.publish("common", "1.2.0")
+        smoke.changed_inputs(current_cmake, "rhel9", warm)
+        smoke.changed_inputs(cmake327, "rhel8", testing)
         smoke.locked()
         print(f"Pass 2 passed. Lock SHA-256: {sha(smoke.baseline)}", flush=True)
     return 0

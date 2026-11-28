@@ -29,8 +29,14 @@ def select(packages, name):
     return matches[0]
 
 
-def library_paths(nodes, selected):
-    # Traverse through data dependencies too, but integrate only the named libraries.
+def cmake_library(package):
+    marker = (package.get("metadata") or {}).get("vroom")
+    return isinstance(marker, dict) and marker.get("cmake") is True
+
+
+def library_paths(nodes, packages, names):
+    by_id = {package["id"]: package for package in packages}
+    roots = dict.fromkeys(select(packages, name)["id"] for name in names)
     visited, paths = set(), []
 
     def visit(package_id):
@@ -39,10 +45,12 @@ def library_paths(nodes, selected):
         visited.add(package_id)
         for dependency in nodes[package_id]:
             visit(dependency)
-        if package_id in selected:
-            paths.append(str(Path(selected[package_id]["manifest_path"]).parent))
+        package = by_id[package_id]
+        if package_id in roots or cmake_library(package):
+            select(packages, package["name"])  # Diagnose ambiguous native names before CMake runs.
+            paths.append(str(Path(package["manifest_path"]).parent))
 
-    for package_id in selected:
+    for package_id in roots:
         visit(package_id)
     return paths
 
@@ -58,7 +66,7 @@ def main():
     parser.add_argument("--exclusive", nargs="+", default=[], metavar="PACKAGE")
     query = parser.add_mutually_exclusive_group()
     query.add_argument("--package", help="print the active package's root directory")
-    query.add_argument("--libraries", nargs="+", help="return named library paths in dependency order")
+    query.add_argument("--libraries", nargs="+", help="return explicit and opt-in library paths in dependency order")
     args = parser.parse_args()
     try:
         metadata = json.loads(args.from_metadata.read_text()) if args.from_metadata else acquire(args)
@@ -70,8 +78,7 @@ def main():
         if args.package:
             print(Path(select(packages, args.package)["manifest_path"]).parent)
         elif args.libraries:
-            libraries = [select(packages, name) for name in args.libraries]
-            print(json.dumps(library_paths(nodes, {item["id"]: item for item in libraries})))
+            print(json.dumps(library_paths(nodes, packages, args.libraries)))
         else:
             print(json.dumps(metadata))
     except subprocess.CalledProcessError as error:
