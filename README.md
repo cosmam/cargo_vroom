@@ -1,8 +1,10 @@
 # Cargo Vroom
 
-Proof of concept: use Cargo instead of Maven for native dependency management, with Nexus as the artifact repository and CMake/CPack as the build and packaging systems.
+Compare Cargo, Conda and Pixi as alternatives to Maven for native dependency management, with Nexus as the artifact repository and CMake/CPack as the build and packaging systems. Start with the Cargo proof of concept.
 
 ## Requirements
+
+The following describes the initial Cargo implementation and the common native workload. Apply the equivalent functional requirements to Conda and Pixi, using each tool's native project/environment and lockfile conventions rather than forcing Cargo's model onto them.
 
 - Stable Cargo commands, a top-level `Cargo.toml` and one consumer `Cargo.lock`. Additional consumer manifests/lockfiles only if experiments demonstrate a need.
 - Cargo owns resolution, versioning, locking, downloading, caching and publishing. No Rust compilation or custom resolver.
@@ -14,16 +16,26 @@ Proof of concept: use Cargo instead of Maven for native dependency management, w
 - Prefer selective downloads by lifecycle stage. A failed packaging artifact download must not prevent an ordinary build. Distinguish artifact availability from global resolution/index failures.
 - Keep integration small and Cargo-like. No duplicate dependency declarations in CMake.
 
-## Implementation plan
+## Cargo implementation plan
 
 1. **Experiments:** establish local Nexus and test the critical Cargo behaviors before settling on the integration.
 2. **Integration:** build reusable publishing, downloading and CMake/CPack glue.
 3. **Demonstration:** exercise the full native development and packaging workflow.
-4. **Verification:** simplify, test compatibility, document limitations and compare with Maven.
+4. **Verification:** simplify, test compatibility and document limitations.
+
+## Comparison tracks
+
+- [Conda (#6)](https://github.com/cosmam/cargo_vroom/issues/6): native packages, environment-based locking, binary variants and CMake/CPack integration.
+- [Pixi (#7)](https://github.com/cosmam/cargo_vroom/issues/7): project manifest/lockfile, named environments, solve groups and the same Conda packages in Nexus.
+- [Final comparison (#8)](https://github.com/cosmam/cargo_vroom/issues/8): evidence-backed results, short background, migration tradeoffs and a recommendation against the existing Maven workflow.
+
+Reuse the same application, test cases and payloads across candidates; share Conda package production between Conda and Pixi. Do not build a generic package manager abstraction. Early feasibility probes may run independently after Cargo Pass 1 is reviewed. Full demonstrations use the shared workload from Pass 3. Keep the original Cargo assignments intact.
+
+Compare native locking, exact updates, shared dependencies, direct Git, RHEL variants, scope/failure isolation, caching, binary integrity, Nexus hosting, CMake/CPack integration and developer/CI effort. Distinguish native support, workarounds and unsupported features. Record versions, edition/license requirements, actual commands and test evidence; do not assume parity. Make each demo runnable with minimal manual setup. Maven is a documented baseline, not a fourth implementation.
 
 ## Acceptance criteria
 
-- Publish and retrieve actual crate payloads through Nexus; resolve mixed registry/Git dependencies and shared transitive dependencies.
+- Publish and retrieve actual packages through Nexus; resolve mixed registry/Git dependencies and shared transitive dependencies where supported, documenting alternatives where not.
 - Demonstrate version constraints, explicit updates, locked reproducibility, selective acquisition, failure isolation and offline cache reuse.
 - Preserve binary contents and executable permissions; investigate symlinks and practical artifact size limits.
 - Build a C++ application and tests with automatically acquired native libraries, Git source and build tools; generate actual coverage reports.
@@ -33,7 +45,7 @@ Proof of concept: use Cargo instead of Maven for native dependency management, w
 
 ## Development
 
-Use a local Nexus instance in Docker Compose. Initial development is on Ubuntu 24.04 under WSL (Cargo/Rust 1.99.1, Python 3.12, CMake 3.28.3, GCC 13.3). Test CMake 3.27 and RHEL-compatible environments separately.
+Use a local Nexus instance in Docker Compose. Isolate package-manager caches and environments; pin versions of the tools used. Verify repository format and edition support. Initial development is on Ubuntu 24.04 under WSL (Cargo/Rust 1.99.1, Python 3.12, CMake 3.28.3, GCC 13.3). Test CMake 3.27 and RHEL-compatible environments separately.
 
 This is a public, synthetic demonstration. Do not use employer code, internal URLs, credentials or proprietary artifacts. Keep secrets and generated caches/build outputs out of Git.
 
