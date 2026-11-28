@@ -15,11 +15,23 @@ Read [README.md](README.md), the assigned GitHub issue and the corresponding fil
 
 - Work in WSL from the local checkout. Check the current branch and working tree; preserve unrelated user changes.
 - Branch from the assigned base. Run relevant tests and review the diff before committing.
-- Ordinary repository development, local tests, project-scoped Docker operations, downloading public tooling, local synthetic publishing, Git commits/pushes and opening/updating PRs are authorized by the project owner. Do not repeatedly ask for approval for routine commands when the execution environment permits them. Respect actual sandbox/approval controls.
 - Do not modify system-wide configuration, delete unrelated resources, publish to crates.io, force-push shared branches or expose secrets. Ask only when a genuinely new consequential decision or authorization is required.
 - Record observed results, exact commands and tool versions. Distinguish failed experiments, infrastructure defects and unexecuted tests. Never claim untested functionality passes.
 - If one nonessential experiment is blocked, document it and continue the remaining work.
 - Push the assigned branch, open a PR against the specified base, reference the tracking issue and summarize tests and limitations. Do not merge or begin the next pass without review.
+
+## Standing authorization for unattended work
+
+The project owner explicitly preauthorizes the following routine actions for every assigned pass; no separate conversational confirmation is needed:
+
+- Git: status, log, diff, fetch, pull, branch/switch, add, commit and ordinary push to the assigned working branch; create and update PRs, read issues and review comments via GitHub CLI.
+- Development: create/edit project files, run Python and shell scripts, Cargo commands, CMake, CPack, compilers, tests and diagnostic tools.
+- Infrastructure: pull public images, start/stop the dedicated Compose stack, manage its disposable test resources, access localhost Nexus, publish synthetic artifacts to it, and use isolated experimental caches.
+- Network access needed for the assignment: GitHub, public dependency/tool repositories, Docker registries and local test services. Use existing authorized credentials normally without displaying or copying them.
+
+Work independently through implementation, testing, correction, commit, push and PR creation. If an operation is blocked by the runtime's permission controls, respect the denial; continue independent work where possible and report the remaining blocker. Do not attempt to evade approvals or change security settings. This authorization does not grant OS, sandbox or tool permissions by itself.
+
+The prohibitions above remain in force, including no merge without review, no destructive operations on unrelated data, no production infrastructure and no publishing to public package registries.
 
 ## Assignments
 
