@@ -1,0 +1,7 @@
+/.pass1/
+/Cargo.lock
+/target/
+/build/
+/.cargo/
+__pycache__/
+*.pyc
