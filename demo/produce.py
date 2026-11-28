@@ -57,6 +57,7 @@ class Producer:
                 self.run("g++", "-O2", f"-DRATE_PER_UNIT={rate}", "-c", WORKLOAD / "native/rates.cpp", "-o", obj)
                 self.run("ar", "rcs", payload / "lib/libvroom_rates.a", obj)
             case "shared":
+                copy("native/fees.cmake", payload / "CMakeLists.txt")
                 copy("native/fees.h", payload / "include/fees.h")
                 lib = payload / "lib"
                 lib.mkdir()

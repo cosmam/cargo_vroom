@@ -20,7 +20,7 @@ rhel9 = ["dep:vroom-demo-rhel9"]
 
 [dependencies]
 vroom-demo-static = { version = "1", registry = "vroom", optional = true }
-vroom-demo-shared = { version = "1", registry = "vroom", optional = true }
+vroom-demo-shared = { version = "=1.1.0", registry = "vroom", optional = true }
 vroom-demo-source = { git = "git://127.0.0.1:18083/vroom-demo-source", branch = "main", optional = true }
 vroom-demo-generator = { version = "1", registry = "vroom", optional = true }
 vroom-demo-cmake = { version = "1", registry = "vroom", optional = true }

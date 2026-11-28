@@ -9,11 +9,13 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+import tomllib
 from urllib.error import HTTPError
 
 from produce import COMPONENTS, Producer, WORKLOAD
@@ -22,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "experiments"))
 from fixtures import commit, serve_git
 from nexus import PROXY, observe_registry, request, start
-from run import Campaign, cargo_workdir, sha
+from run import Campaign, cargo_config, cargo_workdir, sha
 
 CONSUMER = "vroom-demo"
 REPOSITORY = "vroom-cargo-demo"
@@ -31,7 +33,7 @@ REGISTRY_INDEX = f"sparse+{PROXY}{REGISTRY_PATH}/"
 GIT_REPO = "vroom-demo-source"
 PREFIX = "vroom-demo-"
 VERSIONS = {
-    "units": ("1.0.0",), "static": ("1.0.0", "1.1.0"), "shared": ("1.0.0",),
+    "units": ("1.0.0",), "static": ("1.0.0", "1.1.0"), "shared": ("1.1.0",),
     "generator": ("1.0.0",), "cmake": ("1.0.0",), "googletest": ("1.16.0",),
     "test-data": ("1.0.0",), "gcovr": ("8.4.0",), "coverage-theme": ("1.0.0",),
     "runtime": ("1.0.0",), "rules": ("2.3.0",), "messages": ("4.1.0",),
@@ -42,10 +44,34 @@ TEST = {"googletest", "test-data"}
 COVERAGE = {"gcovr", "coverage-theme"}
 
 
+def check_cargo_home(home):
+    if home.is_symlink():
+        raise RuntimeError(f"Unexpected symlink for demo Cargo home: {home}")
+    legacy = home / "config"
+    try:
+        legacy.lstat()
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        raise RuntimeError(f"Cannot inspect demo Cargo configuration: {legacy}") from error
+    else:
+        raise RuntimeError(f"Unexpected demo Cargo configuration: {legacy}")
+
+    config = home / "config.toml"
+    try:
+        if not stat.S_ISREG(config.lstat().st_mode):
+            raise RuntimeError(f"Expected a regular demo Cargo configuration: {config}")
+        settings = tomllib.loads(config.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"Cannot read demo Cargo configuration: {config}") from error
+    if settings != tomllib.loads(cargo_config(REGISTRY_INDEX)):
+        raise RuntimeError(f"Unexpected demo Cargo settings in {config}; expected {REGISTRY_INDEX}")
+
+
 class Demo(Campaign):
-    def __init__(self, directory, services, proxy, token, reader, cmake, shell):
+    def __init__(self, directory, services, proxy, token, reader, cmake, consumer):
         super().__init__(directory, services, proxy, token, reader, index=REGISTRY_INDEX)
-        self.consumer = ROOT if shell else directory / "consumer"
+        self.consumer = consumer
         self.manifest = self.consumer / "Cargo.toml"
         self.lock = self.consumer / "Cargo.lock"
         self.git_path = self.git_base / GIT_REPO
@@ -53,6 +79,10 @@ class Demo(Campaign):
         self.cmake = cmake
         self.ctest = cmake.with_name("ctest")
         self.cpack = cmake.with_name("cpack")
+
+    def cargo_env(self, home, token=None):
+        check_cargo_home(home)
+        return super().cargo_env(home, token)
 
     def git_up(self):
         self.git_server.enter_context(serve_git(self.git_base, GIT_REPO))
@@ -123,12 +153,13 @@ class Demo(Campaign):
         assert git["source"].endswith("#" + self.initial_commit), git
 
     def command(self, label, home, *args, archives=(), error=None, token=None, stable=True, **environment):
+        cwd = cargo_workdir(self.consumer)
         env = self.cargo_env(home, token)
         env.update(environment)
         lock_before = sha(self.lock_contents())
         offset = len(self.proxy.requests)
         started = time.monotonic()
-        result = self.run(*args, cwd=self.consumer, env=env, check=False)
+        result = self.run(*args, cwd=cwd, env=env, check=False)
         self.proxy.finish_requests()
         requests = self.proxy.requests[offset:]
         lock_after = sha(self.lock_contents())
@@ -192,6 +223,7 @@ class Demo(Campaign):
         units = packages[PREFIX + "units"]["id"]
         for name in (GIT_REPO, PREFIX + "static"):
             assert graph[packages[name]["id"]] == [units]
+        assert packages[PREFIX + "shared"]["version"] in VERSIONS["shared"]
         assert packages[GIT_REPO]["source"].endswith("#" + self.initial_commit)
 
 
@@ -381,13 +413,35 @@ def main():
         parser.error("--initialize-lock is for the developer shell")
     cmake = args.cmake.absolute()
     os.chdir(ROOT)
-    cargo_workdir(ROOT)
-    work = ROOT / ".pass3"
-    work.mkdir(mode=0o700, exist_ok=True)
+    try:
+        cargo_workdir(ROOT)
+        work = ROOT / ".pass3"
+        work.mkdir(mode=0o700, exist_ok=True)
+        work = cargo_workdir(work)
+    except RuntimeError as error:
+        parser.exit(1, f"Setup blocked: {error}\n")
+
     with (work / "run.lock").open("w") as guard, ExitStack() as services:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         directory = Path(tempfile.mkdtemp(prefix="demo-", dir=work))
-        print(f"Evidence directory: {directory.relative_to(ROOT)}", flush=True)
+        print(f"Evidence directory: {os.path.relpath(directory, ROOT)}", flush=True)
+        consumer = ROOT if args.shell else directory / "consumer"
+        if not args.shell:
+            consumer.mkdir()
+            for name in ("Cargo.toml", "CMakeLists.txt", "cmake", "demo", "fixtures", "scripts"):
+                source = ROOT / name
+                if source.is_dir():
+                    shutil.copytree(source, consumer / name, ignore=shutil.ignore_patterns("__pycache__"))
+                else:
+                    shutil.copy2(source, consumer / name)
+        home = work / "cargo"
+        try:
+            consumer = cargo_workdir(consumer)
+            if args.shell and (home.exists() or home.is_symlink()):
+                check_cargo_home(home)
+        except RuntimeError as error:
+            parser.exit(1, f"Setup blocked: {error}\n")
+
         reader_user = f"{REPOSITORY}-reader-{secrets.token_hex(6)}"
         version, backend, token, reader = start(REPOSITORY, reuse=True, reader_user=reader_user)
         if reader:
@@ -397,15 +451,7 @@ def main():
 
             services.callback(remove_reader)
         proxy = services.enter_context(observe_registry(backend, REGISTRY_PATH))
-        demo = Demo(directory, services, proxy, token, reader, cmake, args.shell)
-        if not args.shell:
-            demo.consumer.mkdir()
-            for name in ("Cargo.toml", "CMakeLists.txt", "cmake", "demo", "fixtures", "scripts"):
-                source = ROOT / name
-                if source.is_dir():
-                    shutil.copytree(source, demo.consumer / name, ignore=shutil.ignore_patterns("__pycache__"))
-                else:
-                    shutil.copy2(source, demo.consumer / name)
+        demo = Demo(directory, services, proxy, token, reader, cmake, consumer)
         demo.log("commands.jsonl", {"nexus": version, "registry": REGISTRY_INDEX, "backend": backend})
         for command in (("cargo", "-V"), ("python3.12", "-V"), ("git", "--version"), ("g++", "--version"),
                         ("uv", "--version"), ("gcov", "--version"), (cmake, "--version"),
@@ -414,14 +460,14 @@ def main():
         demo.seed_git()
         demo.seed_registry(backend)
         if args.shell:
-            home = work / "cargo"
             if not home.exists():
                 demo.home("developer").rename(home)
             if not demo.lock.exists() and not args.initialize_lock:
                 parser.error("Cargo.lock is missing. Start the shell with --initialize-lock for this Nexus seed.")
             demo.initialize_lock(home)
             print("Cargo registry and Git fixture are ready while this shell is open.", flush=True)
-            return subprocess.call([os.environ.get("SHELL", "/bin/bash"), "-i"], env=demo.cargo_env(home))
+            return subprocess.call([os.environ.get("SHELL", "/bin/bash"), "-i"],
+                                   cwd=cargo_workdir(consumer), env=demo.cargo_env(home))
         demo.initialize_lock(demo.home("lock"))
         acceptance(demo)
     return 0

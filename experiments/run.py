@@ -59,6 +59,16 @@ def cargo_workdir(cwd):
     return directory
 
 
+def cargo_config(index):
+    return f"""[registries.vroom]
+index = "{index}"
+credential-provider = "cargo:token"
+
+[net]
+retry = 0
+"""
+
+
 class Campaign:
     root = ROOT
 
@@ -117,13 +127,7 @@ class Campaign:
     def home(self, name):
         home = self.directory / "cargo" / name
         home.mkdir(parents=True)
-        (home / "config.toml").write_text(f"""[registries.vroom]
-index = "{self.index}"
-credential-provider = "cargo:token"
-
-[net]
-retry = 0
-""")
+        (home / "config.toml").write_text(cargo_config(self.index))
         return home
 
     def cargo_env(self, home, token=None):

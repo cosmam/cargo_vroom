@@ -50,10 +50,7 @@ if(NOT EXISTS "${shared_layout}")
     execute_process(COMMAND "${PYTHON312}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/unpack.py"
         "${shared}/payload.tar" "${shared_layout}" COMMAND_ERROR_IS_FATAL ANY)
 endif()
-add_library(vroom_fees SHARED IMPORTED)
-set_target_properties(vroom_fees PROPERTIES
-    IMPORTED_LOCATION "${shared_layout}/lib/libvroom_fees.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${shared_layout}/include")
+add_subdirectory("${shared_layout}" "${CMAKE_CURRENT_BINARY_DIR}/shared-cmake" EXCLUDE_FROM_ALL)
 
 set(workload "${CMAKE_CURRENT_SOURCE_DIR}/demo/workload")
 cargo_get_path(vroom-demo-cmake utilities)
@@ -113,7 +110,10 @@ configure_file("${hooks}/install.cmake.in" install.cmake @ONLY)
 install(SCRIPT "${build_check}")
 install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install.cmake")
 install(TARGETS vroom-quote RUNTIME DESTINATION bin)
-install(DIRECTORY "${shared_layout}/lib/" DESTINATION lib USE_SOURCE_PERMISSIONS)
+install(CODE [[
+    file(INSTALL "$<TARGET_FILE:vroom_fees>" DESTINATION "${CMAKE_INSTALL_PREFIX}/lib"
+        FOLLOW_SYMLINK_CHAIN USE_SOURCE_PERMISSIONS)
+]])
 
 configure_file("${hooks}/package-config.cmake.in" package-config.cmake @ONLY)
 configure_file("${hooks}/package.cmake.in" package.cmake @ONLY)

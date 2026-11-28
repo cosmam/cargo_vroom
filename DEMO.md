@@ -13,8 +13,11 @@ and its packaged license notices. Docker builds the Rocky Linux producer
 images locally and uses them for RPM production and inspection. The first run
 needs access to Docker Hub, Rocky Linux package mirrors, GitHub and PyPI.
 Run one demo or experiment at a time because they share ports 18081–18083.
-Use a checkout without Cargo configuration files in its directory or ancestors
-so the isolated Cargo home controls the localhost registry.
+The runner checks for inherited Cargo configuration at the checkout,
+resolved `.pass3` directory and actual Cargo working directory. A reused
+`.pass3/cargo` home must still contain the runner's configuration for the
+localhost demo registry. A conflict is reported with the offending path
+before Cargo receives the local credential. [Cargo configuration hierarchy](https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure)
 
 Start the dedicated Compose service. On a new volume, review the Sonatype
 Community Edition EULA and run the acceptance command only if you agree.
@@ -54,7 +57,16 @@ move it aside once before initializing the demo lock.
 python3 demo/run.py --shell --initialize-lock
 ~~~
 
-Inside the shell:
+The shared-library distribution now uses version 1.1.0. If you have a lock
+with `vroom-demo-shared` 1.0.0, enter the shell with
+`python3 demo/run.py --shell`. Bootstrap publishes 1.1.0 alongside the
+original immutable version. Update the lock explicitly before configuring.
+
+~~~bash
+cargo update -p vroom-demo-shared --precise 1.1.0
+~~~
+
+Inside the shell, build and exercise the demo:
 
 ~~~bash
 cargo tree --locked
@@ -89,7 +101,12 @@ and `components/vroom-demo-messages-4.1.0-1.noarch.rpm`. The acceptance
 campaign queries both RPMs and extracts their payloads in a container without
 installing them. The application has an install RPATH relative to its
 executable, so the installed shared-library symlinks work outside the build
-tree. See the [common workload](demo/workload) and
+tree. The shared-library distribution supplies its own CMakeLists.txt inside
+the inner TAR. CMake stages it in the build directory and adds it as an
+excluded subdirectory. The parent installs the symlink chain starting at
+the imported target's file. [CMake file installation](https://cmake.org/cmake/help/v3.27/command/file.html#copy)
+
+See the [common workload](demo/workload) and
 [producer recipes](demo/produce.py). The pinned GoogleTest source and Python
 distributions retain upstream notices. [GoogleTest 1.16.0](https://github.com/google/googletest/releases/tag/v1.16.0)
 
@@ -144,7 +161,7 @@ the runtime configuration if necessary, then acquires the RPMs. It copies the
 already staged shared library from the build tree. A missing RPM archive
 therefore affects packaging when its index entry remains available.
 
-## Observed results
+## Initial Pass 3 results
 
 The full campaign passed on x86-64 Ubuntu 24.04.2 WSL with CMake, CTest and
 CPack 3.28.3 and 3.27.9. The environment used Cargo 1.99.1, Nexus Community
@@ -191,3 +208,43 @@ is in `.pass1/vroom-70k4ntpy/` and `.pass2/vroom-pass2-sjg6gpsd/`.
 The developer-shell walkthrough also passed in a clean consumer tree with a
 Release build, direct install, CPack and a second shell session reusing the
 same lock and Cargo cache.
+
+## Review correction results
+
+Both acceptance commands in [Setup](#setup) passed again on Ubuntu 24.04 WSL
+with CMake, CTest and CPack 3.28.3 and 3.27.9. The runner published shared
+crate 1.1.0 into the existing write-once seed and verified the locked active
+graph selected it. Both campaign builds loaded the deployed SONAME from the
+install and extracted TGZ trees, preserved both relative symlinks, and kept
+the producer's header install rule out of the parent package. Scope selection,
+RPM outage recovery, the incremental static-library update and offline reuse
+all passed. The resulting baseline lock SHA-256 was
+`6b3a2db3b9c6837c6f99cb2ac2fb9d867fe36fdf4a5d86e1dac5f8e10a41b2b0`
+in both runs. The evidence is in `.pass3/demo-4ipl1_l5/` and
+`.pass3/demo-zx62i9rr/`.
+
+Run the configuration and earlier-pass regressions with the same local setup.
+
+~~~bash
+python3 -m unittest discover -s demo -v
+python3 -m unittest discover -s experiments -v
+python3 experiments/run.py
+python3 experiments/pass2.py
+git diff --check
+~~~
+
+The six demo preflight tests used disposable directories and mocked subprocess
+and service calls. They verified the clean configuration and refusal before
+startup or publishing when the work directory, actual consumer or generated
+Cargo home supplied a conflicting configuration.
+
+A developer-shell rehearsal started with the existing seed, the 1.0.0 lock
+and its populated Cargo home. Release configure rejected the stale lock.
+The documented `cargo update` changed only the shared-library entry. Build,
+install and CPack then passed. A second shell reused the same seed and
+cache for offline install and verified the migrated lock hash and symlinks.
+See `.pass3/review-walkthrough.log` for the transcript.
+
+All five earlier preflight tests, all six Pass 1 experiment groups and the
+Pass 2 suite passed. The regression evidence is in
+`.pass1/vroom-5tojzjve/` and `.pass2/vroom-pass2-e3cgipqc/`.
