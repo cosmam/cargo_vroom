@@ -1,0 +1,9 @@
+include("@input_check@")
+cargo_resolve(MANIFEST "@CARGO_INPUT_MANIFEST@" NO_DEFAULT_FEATURES FEATURES package
+    OUTPUT "@CMAKE_CURRENT_BINARY_DIR@/cargo-package-metadata.json")
+cargo_get_path(vroom-demo-rules rules)
+cargo_get_path(vroom-demo-messages messages)
+include("@input_check@")
+foreach(component IN ITEMS "${rules}" "${messages}")
+    file(COPY "${component}/rpms/" DESTINATION "${CPACK_TEMPORARY_DIRECTORY}/components")
+endforeach()

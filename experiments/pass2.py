@@ -16,7 +16,7 @@ import tempfile
 
 from fixtures import create_git, make_package
 from nexus import PROXY, observe_registry, start
-from run import BASE_PACKAGES, ROOT, Campaign, cargo_workdir, sha
+from run import BASE_PACKAGES, FIXTURE_MANIFEST, ROOT, Campaign, cargo_workdir, sha
 
 PUBLISH, DOWNLOAD, UNPACK = (ROOT / "scripts" / f"{name}.py"
                              for name in ("publish", "download", "unpack"))
@@ -399,7 +399,7 @@ def main():
         consumer.mkdir()
         for name in ("cmake", "scripts", "smoke"):
             shutil.copytree(ROOT / name, consumer / name, ignore=shutil.ignore_patterns("__pycache__"))
-        shutil.copy2(ROOT / "Cargo.toml", consumer)
+        shutil.copy2(FIXTURE_MANIFEST, consumer)
         (consumer / "fixtures").mkdir()
         shutil.copy2(ROOT / "fixtures/unbuildable.rs", consumer / "fixtures")
         cargo_workdir(consumer)

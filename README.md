@@ -87,9 +87,9 @@ independent local Git fixture, and a fresh Cargo home for each cold case. The
 offline experiment stops Nexus and Git, then restarts the services. The smoke
 test passes package paths from `cargo metadata` to CMake.
 
-The runner generates the single top-level `Cargo.lock` for that run's published
-checksums and Git commit. It restores the baseline lock after each experiment.
-Run against an unmodified consumer manifest. `.pass1/vroom-*/measurements.jsonl`
+The runner copies the legacy consumer fixture into its disposable run directory
+and generates a lock there for that run's checksums and Git commit. It restores
+the fixture lock after each experiment. `.pass1/vroom-*/measurements.jsonl`
 records exit status, lockfile hashes and contents, the active graph when available,
 HTTP requests, and archive/extraction evidence. Adjacent files capture exact
 commands, publish results and payload hashes. `docker compose down` preserves the
@@ -99,3 +99,8 @@ volume for inspection. Review [RESULTS.md](RESULTS.md) for observed results.
 
 See [Pass 2](PASS2.md) for the publishing and acquisition helpers, the
 CMake/CPack smoke workflow and the verified scope and lockfile behavior.
+
+### Pass 3 native demonstration
+
+See [the demo walkthrough](DEMO.md) for the top-level Cargo consumer, setup,
+build, test, coverage, installation, RPM distribution and acceptance results.

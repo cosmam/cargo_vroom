@@ -1,0 +1,19 @@
+include("@input_check@")
+cargo_resolve(MANIFEST "@CARGO_INPUT_MANIFEST@" NO_DEFAULT_FEATURES FEATURES coverage
+    OUTPUT "@CMAKE_CURRENT_BINARY_DIR@/cargo-coverage-metadata.json")
+cargo_get_path(vroom-demo-gcovr gcovr)
+cargo_get_path(vroom-demo-coverage-theme theme)
+include("@input_check@")
+find_program(PYTHON312 python3.12 REQUIRED)
+execute_process(COMMAND "@CMAKE_CXX_COMPILER@" -print-prog-name=gcov
+    OUTPUT_VARIABLE gcov OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+file(MAKE_DIRECTORY "@CMAKE_CURRENT_BINARY_DIR@/coverage")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${gcovr}/python" PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+        "${PYTHON312}" -m gcovr --gcov-executable "${gcov}"
+        --root "@CMAKE_CURRENT_SOURCE_DIR@" --filter "demo/workload/app/quote[.]cpp"
+        --html "@CMAKE_CURRENT_BINARY_DIR@/coverage/index.html" --html-template-dir "${theme}/templates"
+        --json-summary "@CMAKE_CURRENT_BINARY_DIR@/coverage/summary.json"
+        "@CMAKE_CURRENT_BINARY_DIR@"
+    WORKING_DIRECTORY "@CMAKE_CURRENT_SOURCE_DIR@"
+    COMMAND_ERROR_IS_FATAL ANY)

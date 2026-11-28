@@ -1,6 +1,6 @@
 [package]
-name = "vroom-consumer"
-version = "0.1.0"
+name = "vroom-demo"
+version = "1.0.0"
 edition = "2021"
 publish = false
 
@@ -9,20 +9,27 @@ path = "fixtures/unbuildable.rs"
 
 [features]
 default = ["build"]
-build = ["dep:vroom-native", "dep:vroom-source"]
-test = ["dep:vroom-tool"]
-coverage = ["dep:vroom-coverage"]
-install = ["dep:vroom-shared"]
-package = ["dep:vroom-package"]
-rhel8 = ["dep:vroom-platform-rhel8"]
-rhel9 = ["dep:vroom-platform-rhel9"]
+build = ["dep:vroom-demo-static", "dep:vroom-demo-shared", "dep:vroom-demo-source",
+         "dep:vroom-demo-generator", "dep:vroom-demo-cmake"]
+test = ["dep:vroom-demo-googletest", "dep:vroom-demo-test-data"]
+coverage = ["dep:vroom-demo-gcovr", "dep:vroom-demo-coverage-theme"]
+install = ["dep:vroom-demo-runtime"]
+package = ["dep:vroom-demo-rules", "dep:vroom-demo-messages"]
+rhel8 = ["dep:vroom-demo-rhel8"]
+rhel9 = ["dep:vroom-demo-rhel9"]
 
 [dependencies]
-vroom-native = { version = "1", registry = "vroom", optional = true }
-vroom-shared = { version = "1", registry = "vroom", optional = true }
-vroom-tool = { version = "1", registry = "vroom", optional = true }
-vroom-coverage = { version = "1", registry = "vroom", optional = true }
-vroom-package = { version = "=1.0.0", registry = "vroom", optional = true }
-vroom-platform-rhel8 = { version = "1", registry = "vroom", optional = true }
-vroom-platform-rhel9 = { version = "1", registry = "vroom", optional = true }
-vroom-source = { git = "git://127.0.0.1:18083/vroom-source", branch = "main", optional = true }
+vroom-demo-static = { version = "1", registry = "vroom", optional = true }
+vroom-demo-shared = { version = "1", registry = "vroom", optional = true }
+vroom-demo-source = { git = "git://127.0.0.1:18083/vroom-demo-source", branch = "main", optional = true }
+vroom-demo-generator = { version = "1", registry = "vroom", optional = true }
+vroom-demo-cmake = { version = "1", registry = "vroom", optional = true }
+vroom-demo-googletest = { version = "1.16", registry = "vroom", optional = true }
+vroom-demo-test-data = { version = "1", registry = "vroom", optional = true }
+vroom-demo-gcovr = { version = "8.4", registry = "vroom", optional = true }
+vroom-demo-coverage-theme = { version = "1", registry = "vroom", optional = true }
+vroom-demo-runtime = { version = "1", registry = "vroom", optional = true }
+vroom-demo-rules = { version = "=2.3.0", registry = "vroom", optional = true }
+vroom-demo-messages = { version = "=4.1.0", registry = "vroom", optional = true }
+vroom-demo-rhel8 = { version = "1.0.1", registry = "vroom", optional = true }
+vroom-demo-rhel9 = { version = "1.0.1", registry = "vroom", optional = true }

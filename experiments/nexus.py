@@ -10,7 +10,7 @@ import secrets
 import subprocess
 from threading import Condition, Thread
 import time
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
 
@@ -76,7 +76,7 @@ def accept_eula():
     print("Nexus Community Edition EULA is accepted for the dedicated Compose instance.")
 
 
-def start(repository):
+def start(repository, *, reuse=False, reader_user=None):
     compose("up", "-d", "nexus")
     version = wait_for_nexus()
     token = admin_token()
@@ -94,23 +94,36 @@ def start(repository):
         with request("/service/rest/v1/security/anonymous", method="PUT",
                      token=token, payload=anonymous):
             pass
-    with request("/service/rest" + endpoint, method="POST", token=token, payload={
-        "name": repository,
-        "online": True,
-        "storage": {
-            "blobStoreName": "default",
-            "strictContentTypeValidation": True,
-            "writePolicy": "ALLOW_ONCE",
-        },
-    }) as response:
-        assert response.status == 201
+    existing = None
+    if reuse:
+        try:
+            with request(f"/service/rest{endpoint}/{repository}", token=token) as response:
+                existing = json.load(response)
+        except HTTPError as error:
+            if error.code != 404:
+                raise
+    if existing is not None:
+        if existing["storage"]["writePolicy"] != "ALLOW_ONCE" or not existing["online"]:
+            raise RuntimeError(f"Repository {repository} must be online and write-once")
+    else:
+        with request("/service/rest" + endpoint, method="POST", token=token, payload={
+            "name": repository,
+            "online": True,
+            "storage": {
+                "blobStoreName": "default",
+                "strictContentTypeValidation": True,
+                "writePolicy": "ALLOW_ONCE",
+            },
+        }) as response:
+            assert response.status == 201
     backend = "/repository/" + repository
     with request(backend + "/config.json") as response:
         config = json.load(response)
-    print(f"{version}. Created {repository}. Sparse config: {config}", flush=True)
+    action = "Created" if existing is None else "Reused"
+    print(f"{version}. {action} {repository}. Sparse config: {config}", flush=True)
     reader = None
     if config.get("auth-required"):
-        user, password = repository + "-reader", secrets.token_urlsafe(32)
+        user, password = reader_user or repository + "-reader", secrets.token_urlsafe(32)
         with request("/service/rest/v1/security/users", method="POST", token=token,
                      payload={
                          "userId": user, "firstName": "Fixture", "lastName": "Reader",

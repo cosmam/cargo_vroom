@@ -137,13 +137,13 @@ python3 experiments/pass2.py
 ~~~
 
 The runner creates a disposable Nexus hosted repository with write-once
-versions, an independent localhost Git fixture, and a copy of the one
-top-level consumer manifest. It generates the copy's lock once and reuses it
+versions, an independent localhost Git fixture, and a copy of the legacy
+experimental consumer manifest. It generates the copy's lock once and reuses it
 across cold caches. Each bootstrap selects a distinct registry URL, and crate
 checksums depend on the published bytes. The generated lock stays with its
-fixture. Committing a portable demonstration lock is deferred until Pass 3 can
-restore the exact published artifacts and their identities. The runner leaves
-the checkout's manifest and lock untouched.
+fixture. The runner leaves the checkout's manifest and lock untouched. See
+[the Pass 3 walkthrough](DEMO.md#registry-and-lock-lifecycle) for the
+demonstration's separate lock lifecycle.
 
 For a manual walkthrough, run `python3 experiments/pass2.py --shell`. It keeps
 the registry proxy and Git server running while the shell is open, starts in
@@ -190,13 +190,12 @@ compiled on Ubuntu.
 
 All five Cargo config preflight tests and all six Pass 1 experiment groups
 passed in a disposable checkout, including the Nexus shutdown/offline smoke.
-Run the regression from the WSL checkout after creating the ignored
-`.pass2` directory:
+The Pass 1 runner now copies its manifest into the ignored run directory.
+Run the regression directly from the WSL checkout:
 
 ~~~bash
-replay=$(mktemp -d "$PWD/.pass2/pass1-regression-XXXXXX")
-cp -r Cargo.toml compose.yaml experiments fixtures smoke "$replay"
-(cd "$replay" && python3 -m unittest discover -s experiments -v && python3 experiments/run.py)
+python3 -m unittest discover -s experiments -v
+python3 experiments/run.py
 ~~~
 
 The replay wrote evidence under

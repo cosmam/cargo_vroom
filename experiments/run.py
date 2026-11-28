@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import tempfile
 import tomllib
@@ -19,8 +20,7 @@ from fixtures import create_git, make_package, serve_git
 from nexus import INDEX, compose, observe_registry, request, start, wait_for_nexus
 
 ROOT = Path(__file__).resolve().parents[1]
-MANIFEST = ROOT / "Cargo.toml"
-LOCK = ROOT / "Cargo.lock"
+FIXTURE_MANIFEST = ROOT / "experiments/consumer/Cargo.toml"
 BASE_PACKAGES = [
     ("common", "1.0.0"), ("common", "1.1.0"), ("common", "2.0.0"),
     ("native", "1.0.0"), ("shared", "1.0.0"), ("tool", "1.0.0"),
@@ -35,27 +35,6 @@ BASE_LOCK = {f"vroom-{name}@{version}" for name, version in BASE_PACKAGES
 
 def sha(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
-
-
-def lock_contents():
-    return LOCK.read_bytes() if LOCK.exists() else None
-
-
-def restore_lock(content):
-    if content is None:
-        LOCK.unlink(missing_ok=True)
-    else:
-        LOCK.write_bytes(content)
-
-
-def locked_packages():
-    if not LOCK.exists():
-        return []
-    return tomllib.loads(LOCK.read_text())["package"]
-
-
-def package_versions(name):
-    return {pkg["version"] for pkg in locked_packages() if pkg["name"] == name}
 
 
 def package_ids(packages):
@@ -82,12 +61,12 @@ def cargo_workdir(cwd):
 
 class Campaign:
     root = ROOT
-    lock = LOCK
-    locked_packages = staticmethod(locked_packages)
-    package_versions = staticmethod(package_versions)
 
     def __init__(self, directory, services, proxy, token, reader, *, index=INDEX):
         self.directory = directory
+        self.consumer = directory / "consumer"
+        self.manifest = self.consumer / "Cargo.toml"
+        self.lock = self.consumer / "Cargo.lock"
         self.proxy = proxy
         self.token = token
         self.reader = reader
@@ -99,14 +78,31 @@ class Campaign:
         self.publish_home = self.home("publisher")
         self.packages = {}
 
+    def lock_contents(self):
+        return self.lock.read_bytes() if self.lock.exists() else None
+
+    def restore_lock(self, content):
+        if content is None:
+            self.lock.unlink(missing_ok=True)
+        else:
+            self.lock.write_bytes(content)
+
+    def locked_packages(self):
+        if not self.lock.exists():
+            return []
+        return tomllib.loads(self.lock.read_text())["package"]
+
+    def package_versions(self, name):
+        return {pkg["version"] for pkg in self.locked_packages() if pkg["name"] == name}
+
     def log(self, filename, data):
         with (self.directory / filename).open("a") as output:
             output.write(json.dumps(data, sort_keys=True) + "\n")
 
-    def run(self, *args, cwd=ROOT, env=None, check=True):
+    def run(self, *args, cwd=ROOT, env=None, check=True, timeout=180):
         args = [str(arg) for arg in args]
         result = subprocess.run(args, cwd=cwd, env=env, capture_output=True,
-                                text=True, timeout=180)
+                                text=True, timeout=timeout)
         for secret in (self.token, self.reader, os.environ.get("VROOM_NEXUS_PASSWORD")):
             if secret:
                 result.stdout = result.stdout.replace(secret, "<redacted>")
@@ -175,19 +171,19 @@ retry = 0
         self.packages[(name, version)] = crate
 
     def measure(self, label, home, *args, expect=None):
-        before = sha(lock_contents())
+        before = sha(self.lock_contents())
         request_count = len(self.proxy.requests)
-        result = self.cargo(home, *args)
+        result = self.cargo(home, *args, cwd=self.consumer)
         metadata = None
         if result.returncode == 0 and args[0] == "metadata":
             metadata = json.loads(result.stdout)
         packages = metadata["packages"] if metadata else []
         requests = self.proxy.requests[request_count:]
-        lock_packages = locked_packages()
+        lock_packages = self.locked_packages()
         evidence = {
             "case": label, "home": home.name, "command": shlex.join(["cargo", *args]),
             "exit": result.returncode, "stderr": result.stderr,
-            "lock_before": before, "lock_after": sha(lock_contents()),
+            "lock_before": before, "lock_after": sha(self.lock_contents()),
             "locked": package_ids(lock_packages),
             "lock_packages": lock_packages,
             "graph": package_ids(packages) if metadata else (
@@ -215,25 +211,25 @@ retry = 0
             self.publish(name, version, reject_reader=(name, version) == BASE_PACKAGES[0])
         self.initial_commit = create_git(self.git_path, self.run)
         self.git_up()
-        LOCK.unlink(missing_ok=True)
+        self.lock.unlink(missing_ok=True)
         evidence, _ = self.measure("generate-lockfile", self.home("baseline"),
                                    "generate-lockfile", expect=True)
         assert set(evidence["locked"]) == BASE_LOCK, evidence
         assert evidence["archives"] == evidence["extracted"] == [], evidence
-        git_pkg = next(pkg for pkg in locked_packages() if pkg["name"] == "vroom-source")
+        git_pkg = next(pkg for pkg in self.locked_packages() if pkg["name"] == "vroom-source")
         assert git_pkg["source"].endswith("#" + self.initial_commit), git_pkg
 
     @contextmanager
     def with_manifest(self, old, new):
-        original = MANIFEST.read_text()
-        original_lock = lock_contents()
+        original = self.manifest.read_text()
+        original_lock = self.lock_contents()
         assert old in original, old
-        MANIFEST.write_text(original.replace(old, new, 1))
+        self.manifest.write_text(original.replace(old, new, 1))
         try:
             yield
         finally:
-            MANIFEST.write_text(original)
-            restore_lock(original_lock)
+            self.manifest.write_text(original)
+            self.restore_lock(original_lock)
 
     @contextmanager
     def nexus_down(self):
@@ -268,7 +264,7 @@ def main():
         parser.exit(1, f"Setup blocked: {error}\n")
     os.chdir(ROOT)
 
-    # The runner temporarily edits the single consumer manifest and uses fixed local ports.
+    # Serialize experiments using the fixed localhost ports.
     with (work / "run.lock").open("w") as guard:
         fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
         return execute(work, dict.fromkeys(names))
@@ -282,10 +278,12 @@ def execute(work, names):
     except RuntimeError as error:
         print(f"Setup blocked: {error}", flush=True)
         return 1
-    original_lock = lock_contents()
     with ExitStack() as services:
         proxy = services.enter_context(observe_registry(backend))
         campaign = Campaign(directory, services, proxy, token, reader)
+        (campaign.consumer / "fixtures").mkdir(parents=True)
+        shutil.copy2(FIXTURE_MANIFEST, campaign.manifest)
+        shutil.copy2(ROOT / "fixtures/unbuildable.rs", campaign.consumer / "fixtures")
         campaign.log("commands.jsonl", {"nexus": version, "registry": INDEX, "backend": backend})
         campaign.cargo(campaign.publish_home, "--version", check=True)
         for command in (("rustc", "--version"), ("python3", "--version"),
@@ -294,12 +292,8 @@ def execute(work, names):
                         ("cmake", "--version"), ("g++", "--version"), ("ar", "--version"),
                         ("cat", "/etc/os-release")):
             campaign.run(*command)
-        try:
-            campaign.baseline()
-        except BaseException:
-            restore_lock(original_lock)
-            raise
-        baseline = lock_contents()
+        campaign.baseline()
+        baseline = campaign.lock_contents()
         failures = []
         for name in names:
             try:
@@ -309,7 +303,7 @@ def execute(work, names):
                 failures.append(name)
                 print(f"{name}: {type(error).__name__}: {error}", flush=True)
             finally:
-                restore_lock(baseline)
+                campaign.restore_lock(baseline)
         if failures:
             print("Experiments needing review: " + ", ".join(failures), flush=True)
         return bool(failures)
