@@ -4,12 +4,13 @@
 
 Read [README.md](README.md), the assigned GitHub issue and the corresponding file under `instructions/` before starting. Follow the current assignment only; do not automatically begin a later pass.
 
-- Cargo is for dependency management only. Use stable Cargo, normal manifests, lockfiles, registry and Git support. No Rust compilation or custom dependency resolver.
-- Keep one top-level consumer manifest and lockfile unless an experiment proves otherwise. Producer and independent Git packages may have their own manifests.
+- Package managers are for dependency management only; CMake/CPack own native builds and packaging. Use stable, documented capabilities and native manifests/lockfiles. No custom resolver.
+- For Cargo, use stable Cargo, no Rust compilation, and one top-level consumer manifest and lockfile unless an experiment proves otherwise. Producer and independent Git packages may have their own manifests.
+- For Conda and Pixi, use their own native conventions; prefer a single project declaration and lockfile where supported, but document the actual environment and lockfile model. Reuse common fixtures and Conda packages. Clearly label any optional or preview features and workarounds; do not assume equivalent capabilities.
 - Preserve standard CMake/CPack behavior. Minimum CMake 3.27; eventual Linux targets RHEL 8 and 9.
 - Prefer small, straightforward code, standard tooling, Python standard library and minimal glue. Avoid speculative abstractions and duplicate dependency declarations.
 - Use synthetic data, localhost Nexus and disposable test fixtures. This is a public repository. Never use employer code, internal infrastructure, credentials or proprietary artifacts.
-- Treat Cargo's shared cache as read-only; use isolated Cargo homes for experiments. Keep generated binaries, caches, Nexus storage, build output and secrets out of Git.
+- Treat shared package caches as read-only; isolate experimental Cargo homes, Conda environments/caches and Pixi caches. Keep generated binaries, caches, Nexus storage, build output and secrets out of Git.
 
 ## Working process
 
@@ -25,7 +26,7 @@ Read [README.md](README.md), the assigned GitHub issue and the corresponding fil
 The project owner explicitly preauthorizes the following routine actions for every assigned pass; no separate conversational confirmation is needed:
 
 - Git: status, log, diff, fetch, pull, branch/switch, add, commit and ordinary push to the assigned working branch; create and update PRs, read issues and review comments via GitHub CLI.
-- Development: create/edit project files, run Python and shell scripts, Cargo commands, CMake, CPack, compilers, tests and diagnostic tools.
+- Development: create/edit project files, run Python and shell scripts, Cargo, Conda and Pixi commands, CMake, CPack, compilers, tests and diagnostic tools.
 - Infrastructure: pull public images, start/stop the dedicated Compose stack, manage its disposable test resources, access localhost Nexus, publish synthetic artifacts to it, and use isolated experimental caches.
 - Network access needed for the assignment: GitHub, public dependency/tool repositories, Docker registries and local test services. Use existing authorized credentials normally without displaying or copying them.
 
@@ -39,3 +40,6 @@ The prohibitions above remain in force, including no merge without review, no de
 - Pass 2 — issue #2; instructions follow Pass 1 review.
 - Pass 3 — issue #3; instructions follow Pass 2 review.
 - Pass 4 — issue #4; instructions follow Pass 3 review.
+- Conda — issue #6; early feasibility may start after Pass 1 review when assigned; full demonstration reuses Pass 3 fixtures.
+- Pixi — issue #7; reuse the Conda packages and shared native workload.
+- Final comparison — issue #8; follows review of all three demonstrations.
