@@ -34,6 +34,18 @@ graphs, HTTP statuses, cache contents and payload hashes to
 versions above come from the same WSL checkout. CMake 3.27 itself and RHEL ABI
 compatibility were outside this run.
 
+### Review correction rerun
+
+`python3 -m unittest discover -s experiments -v` passed all five preflight
+tests in Python 3.12.3. The fixture overrides were rejected before any Cargo
+subprocess, including an ancestor outside the checkout reached through a
+symlink. The clean fixture used the generated Cargo home.
+
+`python3 experiments/run.py` passed all six groups again with Cargo 1.99.1,
+Nexus 3.95.6-01 and CMake 3.28.3. The rerun measured 65 consumer operations
+and 14 successful publishes. The offline smoke executable printed `42`.
+Evidence is in `.pass1/vroom-3qx6_ylk/`.
+
 ## Nexus publishing and acquisition
 
 The pinned container reported Community Edition. The live OpenAPI document at

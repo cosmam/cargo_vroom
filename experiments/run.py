@@ -62,6 +62,24 @@ def package_ids(packages):
     return sorted(f'{pkg["name"]}@{pkg["version"]}' for pkg in packages)
 
 
+def cargo_workdir(cwd):
+    try:
+        directory = Path(cwd).resolve(strict=True)
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError(f"Cannot resolve Cargo working directory {cwd}: {error}") from error
+    for ancestor in (directory, *directory.parents):
+        for filename in ("config", "config.toml"):
+            config = ancestor / ".cargo" / filename
+            try:
+                config.lstat()
+            except FileNotFoundError:
+                continue
+            except OSError as error:
+                raise RuntimeError(f"Cannot inspect Cargo configuration {config}: {error}") from error
+            raise RuntimeError(f"Unexpected Cargo configuration: {config}")
+    return directory
+
+
 class Campaign:
     root = ROOT
     lock = LOCK
@@ -111,13 +129,14 @@ retry = 0
 """)
         return home
 
-    def cargo(self, home, *args, cwd=ROOT, token=None):
+    def cargo(self, home, *args, cwd=ROOT, token=None, check=False):
+        cwd = cargo_workdir(cwd)
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("CARGO_") and key != "VROOM_NEXUS_PASSWORD"}
         env.update(CARGO_HOME=str(home), CARGO_TERM_COLOR="never", NO_PROXY="127.0.0.1")
         if token or self.reader:
             env["CARGO_REGISTRIES_VROOM_TOKEN"] = token or self.reader
-        result = self.run("cargo", *args, cwd=cwd, env=env, check=False)
+        result = self.run("cargo", *args, cwd=cwd, env=env, check=check)
         self.proxy.finish_requests()
         return result
 
@@ -236,9 +255,14 @@ def main():
     names = args.experiments or list(CASES)
     if invalid := set(names) - CASES.keys():
         parser.error("unknown experiment: " + ", ".join(sorted(invalid)))
-    os.chdir(ROOT)
     work = ROOT / ".pass1"
-    work.mkdir(mode=0o700, exist_ok=True)
+    try:
+        cargo_workdir(ROOT)
+        work.mkdir(mode=0o700, exist_ok=True)
+        cargo_workdir(work)
+    except RuntimeError as error:
+        parser.exit(1, f"Setup blocked: {error}\n")
+    os.chdir(ROOT)
 
     # The runner temporarily edits the single consumer manifest and uses fixed local ports.
     with (work / "run.lock").open("w") as guard:
@@ -259,7 +283,8 @@ def execute(work, names):
         proxy = services.enter_context(observe_registry(backend))
         campaign = Campaign(directory, services, proxy, token, reader)
         campaign.log("commands.jsonl", {"nexus": version, "registry": INDEX, "backend": backend})
-        for command in (("cargo", "--version"), ("rustc", "--version"), ("python3", "--version"),
+        campaign.cargo(campaign.publish_home, "--version", check=True)
+        for command in (("rustc", "--version"), ("python3", "--version"),
                         ("docker", "version", "--format", "{{.Client.Version}} {{.Server.Version}}"),
                         ("docker", "compose", "version"), ("git", "--version"),
                         ("cmake", "--version"), ("g++", "--version"), ("ar", "--version"),
