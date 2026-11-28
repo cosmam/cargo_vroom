@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.27)
+include("@VROOM_ROOT@/cmake/CargoDependencies.cmake")
+string(RANDOM scratch)
+set(metadata "@CMAKE_CURRENT_BINARY_DIR@/install-${scratch}.json")
+cargo_resolve(MANIFEST "@VROOM_ROOT@/Cargo.toml" NO_DEFAULT_FEATURES
+    FEATURES install OUTPUT "${metadata}")
+cargo_get_path(vroom-shared shared)
+file(REMOVE "${metadata}")
+
+set(unpacked "@CMAKE_CURRENT_BINARY_DIR@/install-${scratch}")
+execute_process(
+    COMMAND "@CARGO_DEPENDENCIES_PYTHON@" "@VROOM_ROOT@/scripts/unpack.py"
+            "${shared}/payload.tar" "${unpacked}"
+    COMMAND_ERROR_IS_FATAL ANY
+)
+file(INSTALL DESTINATION "${CMAKE_INSTALL_PREFIX}/lib" TYPE DIRECTORY FILES "${unpacked}/lib/")
+file(REMOVE_RECURSE "${unpacked}")

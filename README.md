@@ -94,3 +94,8 @@ records exit status, lockfile hashes and contents, the active graph when availab
 HTTP requests, and archive/extraction evidence. Adjacent files capture exact
 commands, publish results and payload hashes. `docker compose down` preserves the
 volume for inspection. Review [RESULTS.md](RESULTS.md) for observed results.
+
+### Pass 2 reusable Cargo integration
+
+See [Pass 2](PASS2.md) for the publishing and acquisition helpers, the
+CMake/CPack smoke workflow and the verified scope and lockfile behavior.

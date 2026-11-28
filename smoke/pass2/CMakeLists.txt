@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.27)
+project(vroom_pass2 VERSION 1.0 LANGUAGES CXX)
+
+get_filename_component(VROOM_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+include("${VROOM_ROOT}/cmake/CargoDependencies.cmake")
+include(CTest)
+
+set(VROOM_PLATFORM "" CACHE STRING "Optional Cargo feature rhel8 or rhel9")
+set_property(CACHE VROOM_PLATFORM PROPERTY STRINGS "" rhel8 rhel9)
+set(features build)
+if(BUILD_TESTING)
+    list(APPEND features test)
+endif()
+if(VROOM_PLATFORM)
+    if(NOT VROOM_PLATFORM MATCHES "^rhel[89]$")
+        message(FATAL_ERROR "VROOM_PLATFORM must be rhel8 or rhel9")
+    endif()
+    list(APPEND features "${VROOM_PLATFORM}")
+endif()
+cargo_resolve(MANIFEST "${VROOM_ROOT}/Cargo.toml" NO_DEFAULT_FEATURES
+    FEATURES ${features} EXCLUSIVE vroom-platform-rhel8 vroom-platform-rhel9)
+cargo_make_available(vroom-source vroom-native)
+
+add_executable(vroom-smoke ../main.cpp)
+target_link_libraries(vroom-smoke PRIVATE vroom_source)
+install(TARGETS vroom-smoke RUNTIME DESTINATION bin)
+
+if(BUILD_TESTING)
+    cargo_get_path(vroom-tool tool)
+    add_test(NAME native COMMAND vroom-smoke)
+    set_tests_properties(native PROPERTIES PASS_REGULAR_EXPRESSION "^42")
+    add_test(NAME tool COMMAND "${tool}/bin/vroom-tool")
+    set_tests_properties(tool PROPERTIES PASS_REGULAR_EXPRESSION "^vroom-tool")
+endif()
+
+if(VROOM_PLATFORM)
+    cargo_get_path("vroom-platform-${VROOM_PLATFORM}" platform)
+    add_executable(vroom-variant variant.cpp)
+    target_include_directories(vroom-variant PRIVATE "${platform}/include")
+    target_link_libraries(vroom-variant PRIVATE "${platform}/lib/libvroom.a")
+endif()
+
+configure_file(install.cmake.in install.cmake @ONLY)
+install(SCRIPT "${CMAKE_CURRENT_BINARY_DIR}/install.cmake")
+
+# CPack runs ordinary install rules, then stages its additional package payload.
+configure_file(package.cmake.in package.cmake @ONLY)
+set(CPACK_GENERATOR TGZ)
+set(CPACK_PACKAGE_FILE_NAME vroom-pass2)
+set(CPACK_PRE_BUILD_SCRIPTS "${CMAKE_CURRENT_BINARY_DIR}/package.cmake")
+include(CPack)
