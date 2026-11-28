@@ -1,0 +1,11 @@
+name: cargo-vroom-pass1
+services:
+  nexus:
+    image: sonatype/nexus3:3.95.6-alpine
+    ports:
+      - "127.0.0.1:18081:8081"
+    stop_grace_period: 120s
+    volumes:
+      - nexus-data:/nexus-data
+volumes:
+  nexus-data:

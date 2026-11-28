@@ -38,3 +38,41 @@ Use a local Nexus instance in Docker Compose. Initial development is on Ubuntu 2
 This is a public, synthetic demonstration. Do not use employer code, internal URLs, credentials or proprietary artifacts. Keep secrets and generated caches/build outputs out of Git.
 
 Work in reviewable PRs. Do not treat an untested assumption as a verified capability.
+
+### Pass 1 experiments
+
+Run these commands from the checkout in WSL with Docker Compose, stable Cargo, Git,
+Python 3.12+, GCC/G++, GNU ar and CMake 3.27+. Ports 18081 through 18083 must be free.
+
+```bash
+docker compose up -d nexus
+```
+
+On a new volume, review the [Sonatype Community Edition EULA](https://www.sonatype.com/dnt/usage/community-edition-eula).
+If you agree, record your acceptance for this instance by running
+`python3 experiments/nexus.py --accept-eula`. Nexus also provides an onboarding wizard
+at [the local admin UI](http://127.0.0.1:18081/). If you change the generated
+admin password through that wizard, pass the new value in `VROOM_NEXUS_PASSWORD`
+for the runner.
+
+```bash
+python3 experiments/run.py
+python3 experiments/run.py selective failures
+python3 experiments/run.py versions git integrity offline
+docker compose down
+```
+
+Each invocation creates a hosted Cargo repository in the dedicated Compose volume
+and publishes synthetic fixtures with `cargo publish --registry vroom --no-verify`.
+The runner uses a localhost proxy to record requests and inject failures, an
+independent local Git fixture, and a fresh Cargo home for each cold case. The
+offline experiment stops Nexus and Git, then restarts the services. The smoke
+test passes package paths from `cargo metadata` to CMake.
+
+The runner generates the single top-level `Cargo.lock` for that run's published
+checksums and Git commit. It restores the baseline lock after each experiment.
+Run against an unmodified consumer manifest. `.pass1/vroom-*/measurements.jsonl`
+records exit status, lockfile hashes and contents, the active graph when available,
+HTTP requests, and archive/extraction evidence. Adjacent files capture exact
+commands, publish results and payload hashes. `docker compose down` preserves the
+volume for inspection. Review [RESULTS.md](RESULTS.md) for observed results.
