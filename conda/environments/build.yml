@@ -1,0 +1,6 @@
+channels: [nodefaults]
+dependencies:
+  - vroom-demo-static >=1,<2
+  - vroom-demo-shared =1.1.0
+  - vroom-demo-generator =1.0.0
+  - vroom-demo-cmake =1.0.0

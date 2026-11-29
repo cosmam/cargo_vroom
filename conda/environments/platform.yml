@@ -1,0 +1,3 @@
+channels: [nodefaults]
+dependencies:
+  - vroom-demo-platform =1.0.1

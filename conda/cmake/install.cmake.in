@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.27)
+include("@CMAKE_CURRENT_BINARY_DIR@/acquire.cmake")
+vroom_acquire(install payloads)
+include("@input_check@")
+file(INSTALL "${payloads}/vroom-demo-runtime/share/runtime.conf"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/share/vroom-demo")

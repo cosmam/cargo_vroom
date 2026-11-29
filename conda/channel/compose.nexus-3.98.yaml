@@ -1,0 +1,12 @@
+name: cargo-vroom-conda-398
+services:
+  nexus:
+    image: sonatype/nexus3:3.98.3-alpine@sha256:29abd49cd52d9984b452a0ddf02d61ea3f36504886ee851b2fecfbbed6bde03d
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:18085:8081"
+    stop_grace_period: 120s
+    volumes:
+      - nexus-data:/nexus-data
+volumes:
+  nexus-data:

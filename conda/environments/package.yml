@@ -1,0 +1,4 @@
+channels: [nodefaults]
+dependencies:
+  - vroom-demo-rules =2.3.0
+  - vroom-demo-messages =4.1.0
