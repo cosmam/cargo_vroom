@@ -4,6 +4,7 @@ import argparse
 from contextlib import contextmanager
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -17,7 +18,11 @@ STATE = ROOT / ".conda-demo"
 CONDA = STATE / "tools/miniforge/bin/conda"
 CHANNEL = "http://127.0.0.1:18081/repository/vroom-conda-frozen-v1"
 SCOPES = ("build", "test", "coverage", "install", "package", "rhel8", "rhel9")
-VARIANTS = {"rhel8": "rhel8_0", "rhel9": "rhel9_1"}
+VARIANTS = {"rhel8": ("rhel8_0", (2, 28)), "rhel9": ("rhel9_1", (2, 34))}
+PLATFORM_PACKAGE = "vroom-demo-platform"
+PLATFORM_VERSION = "1.0.1"
+LOCK_TO_JSON = ("import json,sys; from conda.common.serialize import yaml;"
+                "print(json.dumps(yaml.loads(sys.stdin.read())))")
 
 
 def lock_path(locks, scope):
@@ -62,7 +67,7 @@ def initialize(cache, channel, locks, scope, static_version, variant_from_archiv
     if scope == "build":
         pins = [f"vroom-demo-static={static_version}=rocky8_0"]
     elif scope in VARIANTS:
-        pins = [f"vroom-demo-platform=1.0.1={VARIANTS[scope]}"]
+        pins = [f"{PLATFORM_PACKAGE}={PLATFORM_VERSION}={VARIANTS[scope][0]}"]
     else:
         pins = []
     spec = Path(__file__).with_name("environments") / (
@@ -72,7 +77,7 @@ def initialize(cache, channel, locks, scope, static_version, variant_from_archiv
         staging = Path(scratch)
         prefix = staging / "env"
         if scope == "rhel9" and variant_from_archive:
-            archive = f"{channel}/linux-64/vroom-demo-platform-1.0.1-{VARIANTS[scope]}.conda"
+            archive = platform_archive(channel, VARIANTS[scope][0])
             conda(cache, channel, "create", "--yes", "--quiet", "--prefix", prefix,
                   "--no-default-packages", "--override-channels", "--channel", channel, archive)
         else:
@@ -91,8 +96,41 @@ def serialize(cache):
         yield
 
 
-def acquire(cache, channel, lock, prefixes, offline=False):
-    identity = hashlib.sha256(lock.read_bytes()).hexdigest()
+def platform_archive(channel, build):
+    return f"{channel.rstrip('/')}/linux-64/{PLATFORM_PACKAGE}-{PLATFORM_VERSION}-{build}.conda"
+
+
+def check_platform_lock(cache, channel, contents, scope):
+    # Exact lock replay skips virtual package resolution. This checks the two
+    # known label builds and their declared glibc floors before acquiring them.
+    build, minimum = VARIANTS[scope]
+    parsed = subprocess.run([CONDA.with_name("python"), "-c", LOCK_TO_JSON],
+                            env=isolated_env(cache, channel), input=contents.decode(),
+                            text=True, capture_output=True, check=True)
+    document = json.loads(parsed.stdout)
+    records = document["package"]
+    floor = ".".join(map(str, minimum))
+    if (document["version"] != 1 or document["metadata"]["platforms"] != ["linux-64"]
+            or len(records) != 1):
+        raise ValueError(f"{scope} lock must contain exactly one linux-64 platform record")
+    record = records[0]
+    if (record["url"] != platform_archive(channel, build) or record["name"] != PLATFORM_PACKAGE
+            or record["version"] != PLATFORM_VERSION or record["manager"] != "conda"
+            or record["platform"] != "linux-64" or record.get("optional", False)
+            or record.get("category", "main") != "main"
+            or record["dependencies"].get("__glibc") != f">={floor}"):
+        raise ValueError(f"{scope} lock must select {PLATFORM_PACKAGE} {PLATFORM_VERSION} {build} "
+                         f"with __glibc >={floor} from the configured channel")
+    libc = os.confstr("CS_GNU_LIBC_VERSION")
+    if not libc or not libc.startswith("glibc ") or tuple(map(int, libc.split()[1].split("."))) < minimum:
+        raise ValueError(f"{build} requires glibc {floor} or newer, found {libc or 'unknown libc'}")
+
+
+def acquire(cache, channel, lock, prefixes, offline=False, platform=None):
+    contents = lock.read_bytes()
+    if platform:
+        check_platform_lock(cache, channel, contents, platform)
+    identity = hashlib.sha256(contents).hexdigest()
     prefix = prefixes / f"{lock.name.split('.')[0]}-{identity[:24]}"
     marker = prefix / ".vroom-conda-lock"
     with serialize(cache):
@@ -130,6 +168,7 @@ def main():
     install.add_argument("lock", type=Path)
     install.add_argument("prefixes", type=Path)
     install.add_argument("--offline", action="store_true")
+    install.add_argument("--platform", choices=VARIANTS, help="validate the expected platform build and host glibc")
     args = parser.parse_args()
     if args.action == "lock":
         cache = (args.cache or STATE / "lock-cache").resolve()
@@ -139,7 +178,7 @@ def main():
                            args.static_version, args.variant_from_archive)
     else:
         cache = (args.cache or STATE / "cache").resolve()
-        print(acquire(cache, args.channel, args.lock.resolve(), args.prefixes.resolve(), args.offline))
+        print(acquire(cache, args.channel, args.lock.resolve(), args.prefixes.resolve(), args.offline, args.platform))
 
 
 if __name__ == "__main__":

@@ -39,7 +39,7 @@ endif()
 
 set(scopes build)
 if(platform MATCHES "^rhel[89]$")
-    list(APPEND scopes "${platform}")
+    list(PREPEND scopes "${platform}")
 elseif(NOT platform STREQUAL "host")
     message(FATAL_ERROR "Choose one VROOM_PLATFORM: auto, host, rhel8 or rhel9")
 endif()

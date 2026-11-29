@@ -130,8 +130,6 @@ class Campaign:
         return self.conda(label, "acquire", lock_path(self.locks, scope), target, *flags, **options)
 
     def locked_records(self, scope):
-        # Use the parser shipped with the pinned Conda tools for evidence.
-        # The consumer itself delegates all lock reading to Conda.
         command = ("from conda.common.serialize import yaml; import json,sys;"
                    "print(json.dumps(yaml.loads(open(sys.argv[1]).read())))")
         output = self.run("inspect native lock " + scope, CONDA.with_name("python"),
@@ -213,6 +211,53 @@ def variant_check(campaign):
         assert list((prefix / "conda-meta").glob("*rhel8_0.json"))
 
 
+def platform_lock_checks(campaign):
+    if not campaign.args.rocky:
+        return
+    directory = campaign.directory
+    platform = campaign.platform
+    other = "rhel9" if platform == "rhel8" else "rhel8"
+    alternate = lock_path(campaign.locks, other)
+    wrong_locks = directory / "wrong-locks"
+    shutil.copytree(campaign.locks, wrong_locks)
+    shutil.copyfile(alternate, lock_path(wrong_locks, platform))
+    campaign.configure("reject lock with wrong platform build", directory / "wrong-platform",
+                       f"-DVROOM_CONDA_LOCKS={wrong_locks}", archives=[], indexes=False,
+                       failure=f"{platform} lock must select")
+
+    if platform == "rhel8":
+        # Invoke native Conda directly to observe the behavior without the CMake guard.
+        prefix = directory / "raw-rhel9"
+        cache = directory / "raw-rhel9-cache"
+        native(campaign, "raw rhel9 lock replay on glibc 2.28", cache,
+               "create", "--yes", "--quiet", "--prefix", prefix, "--no-default-packages",
+               "--override-channels", "--channel", campaign.channel,
+               "--format", "conda-lock-v1", "--file", alternate,
+               archives={"platform"}, indexes=False)
+        record = campaign.locked_records("rhel9")["platform"]
+        assert record["dependencies"]["__glibc"] == ">=2.34"
+        filename = Path(record["url"]).name
+        assert fingerprint(cache / "pkgs" / filename) == record["hash"]["sha256"]
+        assert (prefix / "conda-meta" / filename.replace(".conda", ".json")).is_file()
+        source = directory / "platform-label.c"
+        source.write_text("#include <stdio.h>\n"
+                          "extern const char *vroom_platform(void);\n"
+                          "int main(void) { puts(vroom_platform()); }\n")
+        binary = directory / "platform-label"
+        campaign.run("link raw rhel9 label on Rocky 8", "cc", source,
+                     prefix / "share/vroom/vroom-demo-platform/lib/libvroom_platform.a", "-o", binary)
+        assert campaign.run("run raw rhel9 label on Rocky 8", binary).strip() == "rhel9"
+        campaign.configure("reject incompatible explicit platform", directory / "wrong-glibc",
+                           "-DVROOM_PLATFORM=rhel9", archives=[], indexes=False,
+                           failure="rhel9_1 requires glibc 2.34 or newer")
+    else:
+        override = directory / "explicit-rhel8"
+        campaign.configure("allow compatible explicit platform", override,
+                           "-DVROOM_PLATFORM=rhel8", archives={"platform"}, indexes=False)
+        campaign.build_app(override)
+        campaign.check_execution(override / "vroom-quote", "quote=46 platform=rhel8")
+
+
 def fault_checks(campaign):
     observer = campaign.observer
     build_spec = SPECS / "build.yml"
@@ -239,7 +284,7 @@ def fault_checks(campaign):
                    cache=campaign.directory / "changed-cache", indexes=False, failure="ChecksumMismatchError")
     observer.fault = None
 
-    unlocked(campaign, "conflicting transitive header version", build_spec, baseline,
+    unlocked(campaign, "unavailable transitive header version", build_spec, baseline,
              VROOM + "units=2", archives=[], indexes=True, failure="PackagesNotFoundInChannelsError")
     unlocked(campaign, "unsatisfiable inactive scope in isolation", SPECS / "package.yml",
              VROOM + "messages=99", archives=[], indexes=True, failure="PackagesNotFoundInChannelsError")
@@ -363,7 +408,7 @@ def main_campaign(args, directory):
         campaign = Campaign(args, directory, channel, observer)
         scopes = ["build", "test", "coverage", "install", "package"]
         if args.rocky:
-            scopes.append(campaign.platform)
+            scopes.extend(("rhel8", "rhel9"))
         seed_cache = directory / "lock-cache"
         campaign.run("CMake version", campaign.cmake, "--version")
         for command in (("python3.12", "--version"), ("c++", "--version"), ("gcov", "--version"),
@@ -375,6 +420,7 @@ def main_campaign(args, directory):
         with serve_git(repo.parent, REPOSITORY):
             workflow(campaign)
             variant_check(campaign)
+            platform_lock_checks(campaign)
             if not args.rocky:
                 fault_checks(campaign)
             updates(campaign, repo)

@@ -161,7 +161,7 @@ The publisher and package versions are defined in
   The partial `vroom-conda-v1` probe is separate from the supported seed. Reproduce the probe with
   `python3.12 conda/channel/publish.py --write-once --seed vroom-conda-probe`.
   [Upload API](https://help.sonatype.com/en/conda-cli-usage.html) ·
-  [Nexus 3.98 release notes, NEXUS-55077 and NEXUS-55364](https://help.sonatype.com/en/nexus-repository-3-98-0-release-notes.html)
+  [Nexus 3.98 release notes, NEXUS-55077 and NEXUS-55364](https://help.sonatype.com/en/sonatype-nexus-repository-3-98-0-release-notes.html)
 - The separate frozen seed uploads each missing identity once, verifies
   the served hashes and generated repodata, then switches the repository to
   Read-only. All 15 authorized PUTs returned 201. Anonymous PUT returned 401.
@@ -179,6 +179,8 @@ The publisher and package versions are defined in
   `__glibc` constraints (2.34 and 2.28). The two label archives were both
   produced on Rocky 8, so the stricter requirement is a solver-policy test.
   Exact lock replay skips the solver and its virtual-package constraints.
+  The CMake consumer checks the selected build and its glibc floor before
+  acquiring a platform prefix. See [the Rocky replay checks](#platform-lock-replay).
 
 Package names carry the vroom-demo- prefix. Header 1.0.0, utilities 1.0.0,
 GoogleTest 1.16.0, test data 1.0.0, theme 1.0.0, runtime 1.0.0 and the
@@ -187,7 +189,10 @@ RPM payloads use `portable_0` in noarch. Static 1.0.0 and 1.1.0, shared
 1.0.1 has `rhel8_0` and `rhel9_1` builds. Every package installs beneath
 `share/vroom/PACKAGE_NAME` in the prefix. The recipes preserve producer
 CMake files and native links and modes. For Pixi, reuse these archives,
-this path layout and the channel bootstrap.
+this path layout and the channel bootstrap. The frozen Nexus seed remains
+the qualified hosted channel. Its [15 published filenames and SHA-256 sums](conda/channel/vroom-conda-frozen-v1.sha256)
+also identify the exact inputs for the local mirror and any future Nexus
+comparison. Rebuilt archives belong to a different seed.
 
 For a local channel, run the following in a second terminal.
 The mirror indexes the exact archives from the hosted seed. If starting
@@ -240,7 +245,7 @@ and explicit `rhel8_0` succeeded on Rocky 9.
 | Exact lock replay | Cold build acquired five archives, including one transitive header. Fresh warm prefixes used the same archive hashes and no HTTP requests. Native lock install fetched exactly the two RPM packages into a separate prefix. |
 | Missing inactive archive | Unlocked and locked builds succeeded without requesting messages. Tests and ordinary install succeeded. CPack failed during the 404 and retried successfully with the same configure file and executable. |
 | Repodata and active archive failures | Cold unlocked resolution failed under injected repodata HTTP 503. A cold locked replay requested zero indexes and succeeded. A 404 on the selected static library failed both paths. A same-length changed archive returned HTTP 200 and Conda rejected its SHA-256. |
-| Dependency and update | An incompatible header 2 request and an impossible package-scope constraint failed isolated solves. The independent build solve still worked. Static 1.1.0 changed the quote from 46 to 53. Restoring the old lock restored 46. Install and CPack rejected stale and configure-only builds. |
+| Dependency and update | A request for unavailable header 2 and an impossible package-scope constraint failed isolated solves. The independent build solve still worked. Static 1.1.0 changed the quote from 46 to 53. Restoring the old lock restored 46. Install and CPack rejected stale and configure-only builds. |
 | Git | Both configure and the compiled result used the pinned routes checkout. A new source commit changed the quote from 46 to 47 with zero Conda requests. Restoring the pin restored 46. |
 | Install and package | Both relative SONAME links survived installation and TGZ extraction. The executable loaded the bundled library via `$ORIGIN/../lib`. Producer header install rules stayed excluded. Both RPMs passed metadata and payload checks and matched their installed Conda copies by SHA-256. |
 | Offline | With Nexus and the Git daemon stopped, a warm cache recreated a prefix, rebuilt in a fresh CMake directory using the existing pinned Git checkout, ran coverage, installed and packaged. The observer recorded zero HTTP requests. |
@@ -256,8 +261,8 @@ size and changed digest. The rebuilt generator grew by 1,160 bytes and
 the messages RPM shrank by four bytes. Those bytes stayed in the local
 rebuild seed. Conda installs the shared symlinks directly.
 The archive wrappers and compression differ. The tested native CMake
-integration uses approximately 380 lines across its CMake files and
-environment helper. The producer adapter, fixture and acceptance tooling
+integration in the original campaign used approximately 380 lines across
+its CMake files and environment helper. The review added the platform check. The producer adapter, fixture and acceptance tooling
 are separate. To migrate another prepared library, preserve its CMake target,
 put the artifact and dependency requirements in a Conda recipe, add the
 MatchSpec to the required scope, and export that scope's lock.
@@ -298,3 +303,82 @@ resolution, while the Conda figure creates an environment, so these
 timings describe the two workflows. Rocky 8 and 9 cold default configure
 each fetched six archives, totaling 7,693,064 and 7,693,065 bytes in
 3.281 s and 3.312 s respectively. Those times include Docker startup. [Cargo measurements](PASS4.md#representative-acquisition-measurements)
+
+## Review corrections
+
+### Nexus 3.98.3 preflight
+
+The pinned [review Compose project](conda/channel/compose.nexus-3.98.yaml)
+uses project name `cargo-vroom-conda-398`, loopback port 18085 and volume
+`cargo-vroom-conda-398_nexus-data`. It uses a separate data directory from
+the 3.95.6 project.
+
+~~~bash
+docker compose -f conda/channel/compose.nexus-3.98.yaml up -d nexus
+docker compose -f conda/channel/compose.nexus-3.98.yaml ps
+curl -fsS -D - -o /dev/null http://127.0.0.1:18085/service/rest/v1/status/writable
+~~~
+
+The writable status endpoint returned HTTP 200 with server header
+`Nexus/3.98.3-01 (COMMUNITY)`. Authenticated GET
+`/service/rest/v1/system/eula` returned HTTP 200 and `accepted: false`.
+GET `/service/rest/v1/security/anonymous` returned HTTP 200 and
+`enabled: false`. Fresh EULA acceptance requires the operator's decision.
+The probe stopped at preflight. Hosted repository creation, successive
+uploads, duplicate handling, indexing both platform builds, Rocky solves
+and locked build/package replay on 3.98.3 remain unexecuted.
+
+Sonatype lists NEXUS-55364 and NEXUS-55077 as fixed in 3.98.0. After
+operator setup, the server comparison should use the recorded archives and
+PUT to `/repository/<seed>/<subdir>/<filename>` on the isolated instance.
+Use a distinct channel URL and locks for that experiment.
+[Sonatype 3.98 release notes](https://help.sonatype.com/en/sonatype-nexus-repository-3-98-0-release-notes.html)
+
+### Genuine dependency conflict
+
+~~~bash
+python3.12 conda/review_conflict.py
+~~~
+
+Rattler-Build 0.81.0 and conda-index 0.13.0 produced a disposable local
+channel with four packages. Conda 26.9.4 with libmamba 26.10.0 solved the
+legacy root with units 1.0.0 and the current root with units 2.0.0. A
+combined solve returned `LibMambaUnsatisfiableError` with both constraints
+and fetched zero archives. The separately scoped current root still solved
+into a fresh prefix. The command prints the JSONL evidence path for the
+native commands and observed requests.
+
+### Platform lock replay
+
+On Rocky 8 with glibc 2.28, a direct `conda create --format conda-lock-v1
+--file rhel9.conda-lock.yml` succeeded despite the lock's `__glibc >=2.34`
+entry. It downloaded one SHA-256-verified `rhel9_1` archive and made no
+repodata requests. A C program linked against that archive printed
+`rhel9`. Both synthetic labels were built on Rocky 8, so this run proves
+that replay bypasses solver policy for this archive. It does not establish
+compatibility of arbitrary Rocky 9 binaries.
+
+With CMake, each selected platform lock must contain the matching
+`vroom-demo-platform` 1.0.1 build and declared glibc floor from the
+configured channel. The consumer uses Conda's YAML parser to inspect the
+lock and checks the current glibc before acquisition. An explicit
+`-DVROOM_PLATFORM=rhel8` works on Rocky 9 and prints `platform=rhel8`.
+An explicit `rhel9` on Rocky 8 fails the glibc check. Substituting
+the other build's lock under the expected filename fails on both Rocky
+versions before any archive or index request. The `host` override
+continues to select the source-built host label without a platform lock.
+
+The review reran the full workflow on Ubuntu with CMake 3.28.3 and on
+Rocky 8/9 with CMake 3.27.9 against the standard mirror on port 18084.
+These runs covered locked creation, scope isolation and offline reuse.
+The original 3.95.6 seed also passed a direct, cold locked Rocky 9 build
+and CPack smoke with the new check. The explicit host override ran on
+Rocky 9 and acquired no platform archive.
+
+~~~bash
+python3.12 conda/acceptance.py --local --channel http://127.0.0.1:18084
+python3.12 conda/acceptance.py --local --channel http://127.0.0.1:18084 --rocky 8
+python3.12 conda/acceptance.py --local --channel http://127.0.0.1:18084 --rocky 9
+~~~
+
+The comparison measurements above are from the original 3.95.6 campaign.
