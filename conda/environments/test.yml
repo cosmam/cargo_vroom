@@ -1,0 +1,4 @@
+channels: [nodefaults]
+dependencies:
+  - vroom-demo-googletest =1.16.0
+  - vroom-demo-test-data =1.0.0

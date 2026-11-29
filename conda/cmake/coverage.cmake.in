@@ -1,0 +1,19 @@
+cmake_minimum_required(VERSION 3.27)
+include("@input_check@")
+include("@CMAKE_CURRENT_BINARY_DIR@/acquire.cmake")
+vroom_acquire(coverage payloads)
+include("@input_check@")
+set(gcovr "${payloads}/vroom-demo-gcovr")
+set(theme "${payloads}/vroom-demo-coverage-theme")
+execute_process(COMMAND "@CMAKE_CXX_COMPILER@" -print-prog-name=gcov
+    OUTPUT_VARIABLE gcov OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+file(MAKE_DIRECTORY "@CMAKE_CURRENT_BINARY_DIR@/coverage")
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${gcovr}/python" PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
+        "@PYTHON312@" -m gcovr --gcov-executable "${gcov}"
+        --root "@root@" --filter "demo/workload/app/quote[.]cpp"
+        --html "@CMAKE_CURRENT_BINARY_DIR@/coverage/index.html" --html-template-dir "${theme}/templates"
+        --json-summary "@CMAKE_CURRENT_BINARY_DIR@/coverage/summary.json"
+        "@CMAKE_CURRENT_BINARY_DIR@"
+    WORKING_DIRECTORY "@root@"
+    COMMAND_ERROR_IS_FATAL ANY)

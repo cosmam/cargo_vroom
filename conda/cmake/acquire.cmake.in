@@ -1,0 +1,21 @@
+function(vroom_acquire scope output)
+    set(lock "@VROOM_CONDA_LOCKS@/${scope}.conda-lock.yml")
+    if(NOT EXISTS "${lock}")
+        message(FATAL_ERROR "Missing ${scope} Conda lock. Export it explicitly as described in CONDA.md.")
+    endif()
+    file(SHA256 "${lock}" before)
+    set(flags)
+    if("$ENV{VROOM_CONDA_OFFLINE}" STREQUAL "1")
+        list(APPEND flags --offline)
+    endif()
+    execute_process(COMMAND "@PYTHON312@" "@CMAKE_CURRENT_SOURCE_DIR@/environment.py"
+        --cache "@VROOM_CONDA_CACHE@" --channel "@VROOM_CONDA_CHANNEL@"
+        acquire "${lock}" "@CMAKE_CURRENT_BINARY_DIR@/conda-envs" ${flags}
+        OUTPUT_VARIABLE prefix OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    file(SHA256 "${lock}" after)
+    if(NOT before STREQUAL after)
+        message(FATAL_ERROR "${scope} Conda lock changed during acquisition. Retry the command.")
+    endif()
+    set(${output} "${prefix}/share/vroom" PARENT_SCOPE)
+    set(${output}_HASH "${after}" PARENT_SCOPE)
+endfunction()

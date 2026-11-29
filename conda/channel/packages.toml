@@ -1,0 +1,63 @@
+# Default build strings are portable_0 (noarch) or rocky8_0 (linux-64).
+[units]
+versions = ["1.0.0"]
+noarch = true
+
+[static]
+versions = ["1.0.0", "1.1.0"]
+requires = ["vroom-demo-units >=1,<2", "__glibc >=2.28"]
+
+[shared]
+versions = ["1.1.0"]
+requires = ["__glibc >=2.28"]
+
+[generator]
+versions = ["1.0.0"]
+requires = ["__glibc >=2.28"]
+
+[cmake]
+versions = ["1.0.0"]
+noarch = true
+
+[googletest]
+versions = ["1.16.0"]
+noarch = true
+
+[test-data]
+versions = ["1.0.0"]
+noarch = true
+
+[gcovr]
+versions = ["8.4.0"]
+requires = ["__glibc >=2.28"]
+
+[coverage-theme]
+versions = ["1.0.0"]
+noarch = true
+requires = ["vroom-demo-gcovr 8.4.*"]
+
+[runtime]
+versions = ["1.0.0"]
+noarch = true
+
+[rules]
+versions = ["2.3.0"]
+noarch = true
+
+[messages]
+versions = ["4.1.0"]
+noarch = true
+
+[rhel8]
+versions = ["1.0.1"]
+name = "platform"
+build = "rhel8_0"
+requires = ["__glibc >=2.28"]
+
+[rhel9]
+versions = ["1.0.1"]
+name = "platform"
+build = "rhel9_1"
+number = 1
+# Deliberate solver policy. Both label archives were produced on Rocky 8.
+requires = ["__glibc >=2.34"]

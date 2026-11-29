@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.27)
+include("@CMAKE_CURRENT_BINARY_DIR@/acquire.cmake")
+vroom_acquire(package payloads)
+include("@input_check@")
+foreach(component IN ITEMS rules messages)
+    file(COPY "${payloads}/vroom-demo-${component}/rpms/"
+        DESTINATION "${CPACK_TEMPORARY_DIRECTORY}/components")
+endforeach()
