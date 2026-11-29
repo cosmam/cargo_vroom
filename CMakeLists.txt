@@ -33,24 +33,13 @@ endif()
 
 cargo_resolve(NO_DEFAULT_FEATURES FEATURES ${features}
     EXCLUSIVE vroom-demo-rhel8 vroom-demo-rhel9)
-cargo_make_available(vroom-demo-static vroom-demo-source)
+cargo_make_available(vroom-demo-static vroom-demo-source vroom-demo-shared)
 if(platform STREQUAL "host")
     add_library(vroom_platform STATIC demo/workload/native/platform.c)
     target_compile_definitions(vroom_platform PRIVATE VROOM_PLATFORM_NAME="host")
 else()
     cargo_make_available("vroom-demo-${platform}")
 endif()
-
-cargo_get_path(vroom-demo-shared shared)
-file(SHA256 "${shared}/payload.tar" shared_hash)
-set(shared_layout "${CMAKE_CURRENT_BINARY_DIR}/shared/${shared_hash}")
-if(NOT EXISTS "${shared_layout}")
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/shared")
-    find_program(PYTHON312 python3.12 REQUIRED)
-    execute_process(COMMAND "${PYTHON312}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/unpack.py"
-        "${shared}/payload.tar" "${shared_layout}" COMMAND_ERROR_IS_FATAL ANY)
-endif()
-add_subdirectory("${shared_layout}" "${CMAKE_CURRENT_BINARY_DIR}/shared-cmake" EXCLUDE_FROM_ALL)
 
 set(workload "${CMAKE_CURRENT_SOURCE_DIR}/demo/workload")
 cargo_get_path(vroom-demo-cmake utilities)
@@ -63,6 +52,10 @@ vroom_generate_policy(vroom_quote "${generator}/bin/generate-policy" "${workload
 add_executable(vroom-quote "${workload}/app/main.cpp")
 target_compile_features(vroom-quote PRIVATE cxx_std_17)
 target_link_libraries(vroom-quote PRIVATE vroom_quote vroom_platform)
+# GCC 8 ships C++17 filesystem in a separate standard library archive.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9)
+    target_link_libraries(vroom-quote PRIVATE stdc++fs)
+endif()
 set_target_properties(vroom-quote PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
 
 if(BUILD_TESTING)
@@ -101,10 +94,11 @@ set_property(TARGET vroom-quote APPEND PROPERTY LINK_DEPENDS "${link_inputs}")
 add_custom_command(TARGET vroom-quote POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy "${link_inputs}" "$<TARGET_FILE:vroom-quote>.cargo-inputs"
     VERBATIM)
-configure_file("${hooks}/check-built.cmake.in" check-built.cmake @ONLY)
 set(build_check "${CMAKE_CURRENT_BINARY_DIR}/check-built-$<CONFIG>.cmake")
-file(GENERATE OUTPUT "${build_check}" CONTENT
-    "set(built_executable [==[$<TARGET_FILE:vroom-quote>]==])\ninclude([==[${CMAKE_CURRENT_BINARY_DIR}/check-built.cmake]==])\n")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${hooks}/check-built.cmake.in")
+file(READ "${hooks}/check-built.cmake.in" build_check_content)
+string(CONFIGURE "${build_check_content}" build_check_content @ONLY)
+file(GENERATE OUTPUT "${build_check}" CONTENT "${build_check_content}")
 
 configure_file("${hooks}/install.cmake.in" install.cmake @ONLY)
 install(SCRIPT "${build_check}")

@@ -1,72 +1,48 @@
-# Pass 3 native shipment quote demo
+# Native shipment quote demo
 
-Cargo resolves the C++ dependencies. CMake builds the quote executable and
-GoogleTest suite. CPack assembles the executable, its runtime files, and two
-independently versioned component RPMs in one TGZ.
+Cargo acquires the dependencies. CMake builds the quote executable and
+GoogleTest suite. CPack assembles the executable, runtime configuration,
+shared library and two component RPMs in one TGZ.
 
 ## Setup
 
-Use an x86-64 Ubuntu 24.04 WSL or Linux checkout with stable Cargo, Git, Docker
-Engine and Compose, Python 3.12 from Ubuntu, uv, GCC/G++ with gcov, GNU ar, and
-CMake/CTest/CPack 3.27 or later. The publishing recipes use Ubuntu's CPython
-and its packaged license notices. Docker builds the Rocky Linux producer
-images locally and uses them for RPM production and inspection. The first run
-needs access to Docker Hub, Rocky Linux package mirrors, GitHub and PyPI.
-Run one demo or experiment at a time because they share ports 18081–18083.
-The runner checks for inherited Cargo configuration at the checkout,
-resolved `.pass3` directory and actual Cargo working directory. A reused
-`.pass3/cargo` home must still contain the runner's configuration for the
-localhost demo registry. A conflict is reported with the offending path
-before Cargo receives the local credential. [Cargo configuration hierarchy](https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure)
+Use an x86-64 Ubuntu 24.04 checkout in WSL or on Linux with a local Docker
+Engine and Compose, stable Cargo and rustc, Python 3.12, Git, GCC/G++ with
+matching gcov, GNU binutils and CMake/CTest/CPack 3.27 or later.
+The first run fetches pinned Rocky images, Linux tool archives, GoogleTest
+source and Python wheels from public repositories. Native payloads and RPMs
+are produced inside Rocky 8. The Rocky consumers use host networking on
+the local Linux Docker Engine so Cargo sees the same loopback registry and
+Git URLs as Ubuntu. This arrangement assumes the Docker daemon shares the
+checkout host's network namespace. [Docker host networking](https://docs.docker.com/engine/network/drivers/host/)
 
-Start the dedicated Compose service. On a new volume, review the Sonatype
-Community Edition EULA and run the acceptance command only if you agree.
-An instance with recorded acceptance needs only the first command. If you
-changed the generated admin password, supply it through
-`VROOM_NEXUS_PASSWORD` in your environment. [Sonatype Community Edition EULA](https://www.sonatype.com/dnt/usage/community-edition-eula)
+Run one demo or experiment at a time, with ports 18081–18083 available. Keep
+the checkout and its ancestors clear of `.cargo/config` and
+`.cargo/config.toml`. The runner generates isolated configuration and
+validates an existing demo Cargo home before giving Cargo the local read
+credential. If you changed the admin password, set `VROOM_NEXUS_PASSWORD`
+in your environment. [Cargo configuration hierarchy](https://doc.rust-lang.org/cargo/reference/config.html#hierarchical-structure)
 
 ~~~bash
 docker compose up -d nexus
-python3 experiments/nexus.py --accept-eula
 ~~~
 
-Run the full acceptance campaign before or after the walkthrough. It creates
-a disposable copy of the top-level consumer and leaves the checkout's
-manifest and lockfile untouched.
-
-~~~bash
-python3 demo/run.py
-python3 demo/run.py --cmake .pass2/cmake-3.27.9/bin/cmake
-~~~
-
-The second command uses the project-local CMake installation described in
-[Pass 2](PASS2.md#run-the-nexus-smoke-tests). Commands, registry HTTP statuses,
-archive sizes, lock hashes and build timings go into
-`.pass3/demo-*/{commands,checks}.jsonl`.
+On a fresh volume, review the EULA and run
+`python3 experiments/nexus.py --accept-eula` if you agree. Skip that command
+when the local instance already has a recorded choice.
+[Sonatype Community Edition EULA](https://www.sonatype.com/dnt/usage/community-edition-eula)
 
 ## Walkthrough
 
-Seed the write-once Nexus repository and initialize the checkout's one
-`Cargo.lock` explicitly. This opens a shell with an isolated Cargo home,
-a temporary read-only Nexus credential, a recording proxy, and the local Git
-fixture. On later sessions, run `python3 demo/run.py --shell` to use the
-existing lock and cache. If an older Pass 1 lock is still in the checkout,
-move it aside once before initializing the demo lock.
+From a fresh checkout, open the developer shell and explicitly initialize its
+one lockfile. The shell keeps the localhost proxy and Git fixture available
+and uses `.pass4/cargo` as its Cargo home.
 
 ~~~bash
 python3 demo/run.py --shell --initialize-lock
 ~~~
 
-The shared-library distribution now uses version 1.1.0. If you have a lock
-with `vroom-demo-shared` 1.0.0, enter the shell with
-`python3 demo/run.py --shell`. Bootstrap publishes 1.1.0 alongside the
-original immutable version. Update the lock explicitly before configuring.
-
-~~~bash
-cargo update -p vroom-demo-shared --precise 1.1.0
-~~~
-
-Inside the shell, build and exercise the demo:
+Inside that shell, build and exercise the workload.
 
 ~~~bash
 cargo tree --locked
@@ -85,82 +61,115 @@ cpack --config build/CPackConfig.cmake -B build/packages
 tar -tzf build/packages/vroom-demo.tar.gz
 ~~~
 
-The executable prints `quote=46 platform=host` on Ubuntu and adds
-`currency=credits` when it reads the installed configuration. The quote uses
-a static rates library, a SONAME-bearing shared fees library, a Git routes
-library, and a surcharge generated by a PyInstaller executable. The static
-rates library and Git source share one header-only dependency. The generator
-bundles a CPython interpreter and bytecode in a standalone ELF. The optional
-coverage target runs separately acquired gcovr 8.4 and a custom template on
-GCC coverage data. Open `build-test/coverage/index.html` to see the shipment
-coverage banner. The gcovr crate includes its Python dependencies and needs
-a compatible external CPython 3.12 and gcov. [PyInstaller 6.16 operating mode](https://pyinstaller.org/en/v6.16.0/operating-mode.html) · [gcovr 8.4 HTML output](https://gcovr.com/en/8.4/output/html.html)
+Ubuntu prints `quote=46 platform=host`. The installed executable appends
+`currency=credits` and loads the packaged fees library via its relative
+RPATH. The HTML report is at `build-test/coverage/index.html` and includes
+the custom shipment banner. The TGZ includes
+`components/vroom-demo-rules-2.3.0-1.noarch.rpm` and
+`components/vroom-demo-messages-4.1.0-1.noarch.rpm`.
 
-The TGZ contains the application tree and `components/vroom-demo-rules-2.3.0-1.noarch.rpm`
-and `components/vroom-demo-messages-4.1.0-1.noarch.rpm`. The acceptance
-campaign queries both RPMs and extracts their payloads in a container without
-installing them. The application has an install RPATH relative to its
-executable, so the installed shared-library symlinks work outside the build
-tree. The shared-library distribution supplies its own CMakeLists.txt inside
-the inner TAR. CMake stages it in the build directory and adds it as an
-excluded subdirectory. The parent installs the symlink chain starting at
-the imported target's file. [CMake file installation](https://cmake.org/cmake/help/v3.27/command/file.html#copy)
+CMake selects `rhel8` or `rhel9` from `/etc/os-release`, with `host` as
+the Ubuntu fallback. You can override that selection with a single
+`-DVROOM_PLATFORM=rhel8` or `-DVROOM_PLATFORM=rhel9` on configure. Configure
+a separate build directory for each platform or build type.
 
-See the [common workload](demo/workload) and
-[producer recipes](demo/produce.py). The pinned GoogleTest source and Python
-distributions retain upstream notices. [GoogleTest 1.16.0](https://github.com/google/googletest/releases/tag/v1.16.0)
-
-CMake selects the platform from `/etc/os-release` on supported RHEL-like
-systems or uses the host fallback. Use `-DVROOM_PLATFORM=rhel8` or
-`-DVROOM_PLATFORM=rhel9` to exercise one variant explicitly.
+A scoped update changes the quote. Restore the baseline after you try it.
 
 ~~~bash
-cmake -S . -B build -DVROOM_PLATFORM=rhel9
-cmake --build build
-./build/vroom-quote
-~~~
-
-To try a deliberate compatible update on the host variant:
-
-~~~bash
-cmake -S . -B build -DVROOM_PLATFORM=host
 cargo update -p vroom-demo-static --precise 1.1.0
 cmake --build build
-./build/vroom-quote
+./build/vroom-quote   # quote=53 platform=host
 cargo update -p vroom-demo-static --precise 1.0.0
 cmake --build build
 ~~~
 
-The first update changes the quote to 53 and the second restores 46. Rebuild
-before direct install or CPack after changing the manifest or lock. Exiting
-the shell stops the proxy and Git fixture. `docker compose down` stops
-Nexus and retains its data volume.
+Rebuild the intended installation target after changing the manifest or lock.
+Direct install and CPack reject stale inputs, including an executable left
+behind by a configure-only run.
+
+Exit the shell to stop the local proxy and Git daemon. Use
+`python3 demo/run.py --shell` to reopen it with the existing lock and cache.
+Run `docker compose down` when finished. It retains the Nexus volume and its
+seed.
+
+## Acceptance and platform qualification
+
+Run these one at a time with the same dedicated Nexus volume. Each campaign
+creates a fresh consumer tree and isolated Cargo homes, explicitly generates
+a baseline lock for that copy and leaves the checkout's manifest and lock
+alone. Install the project-local CMake 3.27.9 as described in [Pass 2](PASS2.md#run-the-nexus-smoke-tests).
+
+~~~bash
+python3 demo/run.py
+python3 demo/run.py --cmake .pass2/cmake-3.27.9/bin/cmake
+python3 demo/run.py --rocky 8
+python3 demo/run.py --rocky 9
+~~~
+
+The Rocky commands automatically build the pinned x86-64 images, use CMake
+3.27.9, then run the same acceptance checks as Ubuntu. The runner records the
+exact commands, tool versions, archive requests, checksums and timings in
+`.pass4/demo-*/{commands,checks}.jsonl`. It queries and extracts both RPMs
+in a container for inspection. See [Pass 4 results](PASS4.md).
 
 ## Registry and lock lifecycle
 
-The sparse registry identity is
-`sparse+http://127.0.0.1:18082/repository/vroom-cargo-demo/`. The seed is the
-write-once hosted repository in the Compose data volume. Bootstrap publishes
-missing versions through the Pass 2 helper. The Git source is recreated with
-fixed commit metadata and served as
-`git://127.0.0.1:18083/vroom-demo-source`.
+Pass 4 uses the separate write-once registry seed
+`sparse+http://127.0.0.1:18082/repository/vroom-cargo-demo-final/`. The prior
+Pass 3 registry and caches remain separate because ABI-qualified artifacts
+may have different bytes at the same package versions. The Git fixture
+uses a stable commit at `git://127.0.0.1:18083/vroom-demo-source`. Cargo
+uses a temporary read credential and resolves both sources. The host publishes
+missing versions through the same localhost proxy.
 
-A lock is specific to the exact seed bytes. The independently rebuilt RPM
-has the same name, version, architecture and payload but a different hash.
-This demonstration uses one explicit local lock initialization per new seed.
-Keep the Nexus volume and checkout lock together. CMake and its deferred
-stages use locked acquisition and never generate the lock. If you deliberately
-replace the seed, save the previous lock separately and initialize a new one
-against the replacement. The acceptance campaign compares downloaded crates
-with the original lock checksums after Nexus and Git restart.
+A lockfile identifies exact published bytes. Keep the Nexus volume and
+checkout lock together. If using a pre-Pass 4 lock or replacing the seed,
+save the old lock and Cargo home separately, then explicitly initialize a
+lock for the new seed with a fresh Cargo home. Workflows use locked acquisition and do not regenerate it. Publish
+future changes at new versions within a seed. An independently rebuilt crate
+can have a different checksum even if its filename, version and payload
+match. See the [lock and artifact evidence](PASS4.md).
 
-Archive selection follows the active features. Cold resolution still needs
-the full sparse index and the locked Git revision, including when Git is
-inactive in the selected graph. CPack runs ordinary install first, acquiring
-the runtime configuration if necessary, then acquires the RPMs. It copies the
-already staged shared library from the build tree. A missing RPM archive
-therefore affects packaging when its index entry remains available.
+## Migrate a native library from Maven
 
+Keep the prepared libraries, headers, tools and CMake targets. Replace the
+Maven dependency declaration with a direct dependency and its allowed
+version range in the consumer's `Cargo.toml`. Declare each library's own
+dependencies in its producer manifest.
+Use an exact Cargo requirement such as `"=1.1.0"` when policy calls for a hard
+pin. Use `cargo update -p NAME --precise VERSION` to update a lock within the
+declared range.
+
+The producer adds `[package.metadata.vroom]` with `cmake = true` for native
+libraries that should integrate transitively. Publish a prepared directory
+with `python3 scripts/publish.py ./distribution NAME VERSION --registry vroom`
+using an authorized publisher in the configured alternate registry. Use
+`--tar` for symlink-sensitive layouts. Provide a CMakeLists.txt that exports
+targets with their own paths and usage requirements. In the consumer,
+`cargo_resolve` selects Cargo features and `cargo_make_available(NAME)` adds
+the direct library and any marked dependencies once, with dependency install
+rules excluded. Existing FetchContent callers can use the resolved path.
+See the [producer manifest and CMake examples](PASS2.md).
+
+| Scope | Consumer action |
+| --- | --- |
+| Build | Configure CMake with defaults. The active feature downloads only the build graph and applicable platform archive. |
+| Test | Configure with `-DBUILD_TESTING=ON`. It adds GoogleTest and test cases. Run CTest after building. |
+| Coverage | Configure tests with `-DENABLE_COVERAGE=ON`. The `coverage` build target gets gcovr and its theme and uses the selected GCC's gcov. |
+| Install | `cmake --install` acquires the runtime configuration. |
+| Package | CPack runs ordinary install, then acquires the two RPMs before it writes the TGZ. |
+
+Cold Cargo resolution still needs sparse index entries for inactive dependencies
+and may need their locked Git checkout. A missing inactive archive can remain
+isolated until its scope is selected. Cargo can resolve multiple incompatible
+versions of a name, but active ambiguous native target names are rejected.
+Platform selection is deliberate CMake policy mapped to mutually exclusive
+Cargo features. Cargo itself accepts both features. Relative symlinks use an
+inner TAR because ordinary Cargo packaging flattens them. The generator
+bundles a CPython runtime. The coverage payload requires external x86-64
+CPython 3.12, compatible native wheel ABIs and the build compiler's gcov.
+See [Pass 4 results](PASS4.md) for measured platform coverage and remaining
+tradeoffs.
 ## Initial Pass 3 results
 
 The full campaign passed on x86-64 Ubuntu 24.04.2 WSL with CMake, CTest and
@@ -211,7 +220,7 @@ same lock and Cargo cache.
 
 ## Review correction results
 
-Both acceptance commands in [Setup](#setup) passed again on Ubuntu 24.04 WSL
+Both Pass 3 acceptance commands passed again on Ubuntu 24.04 WSL
 with CMake, CTest and CPack 3.28.3 and 3.27.9. The runner published shared
 crate 1.1.0 into the existing write-once seed and verified the locked active
 graph selected it. Both campaign builds loaded the deployed SONAME from the

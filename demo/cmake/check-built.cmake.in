@@ -1,3 +1,4 @@
+set(built_executable [==[$<TARGET_FILE:vroom-quote>]==])
 include("@input_check@")
 if(EXISTS "${built_executable}" AND EXISTS "${built_executable}.cargo-inputs")
     file(READ "${built_executable}.cargo-inputs" actual_inputs)
