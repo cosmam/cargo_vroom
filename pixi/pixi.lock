@@ -1,0 +1,159 @@
+version: 7
+platforms:
+- name: glibc228
+  subdir: linux-64
+  virtual-packages:
+  - __glibc=2.28
+  - __unix=0
+  - __linux=4.18
+  - __archspec=0=x86_64
+- name: glibc234
+  subdir: linux-64
+  virtual-packages:
+  - __glibc=2.34
+  - __unix=0
+  - __linux=4.18
+  - __archspec=0=x86_64
+environments:
+  coverage:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-gcovr-8.4.0-rocky8_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-coverage-theme-1.0.0-portable_0.conda
+  default:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-generator-1.0.0-rocky8_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-shared-1.1.0-rocky8_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-static-1.0.0-rocky8_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-cmake-1.0.0-portable_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-units-1.0.0-portable_0.conda
+  install:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-runtime-1.0.0-portable_0.conda
+  package:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-messages-4.1.0-portable_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-rules-2.3.0-portable_0.conda
+  rhel8:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-platform-1.0.1-rhel8_0.conda
+  rhel9:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc234:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-platform-1.0.1-rhel9_1.conda
+  test:
+    channels:
+    - url: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/
+    packages:
+      glibc228:
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-googletest-1.16.0-portable_0.conda
+      - conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-test-data-1.0.0-portable_0.conda
+packages:
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-gcovr-8.4.0-rocky8_0.conda
+  sha256: c2f228eb1d026df8b393cb7cd81a836e626785c8eeb0d0931f027d747a5e5873
+  md5: 06e0d808fbd88cd33e30cb8f485ed840
+  depends:
+  - __glibc >=2.28
+  size: 5957693
+  timestamp: 1795923224498
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-generator-1.0.0-rocky8_0.conda
+  sha256: 00e2e2c14ba971a8b61e85196170218558476f9bba9bf90037d429753db12858
+  md5: 947f69e114a1f36df093738bfa1f0d78
+  depends:
+  - __glibc >=2.28
+  size: 7677701
+  timestamp: 1795923221194
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-platform-1.0.1-rhel8_0.conda
+  sha256: d2b59c6f8a2609b722de85f0737c8fe723b2524642128b06230d9b8671d26bfa
+  md5: 36b14398903f6ae46a36c75a88a84719
+  depends:
+  - __glibc >=2.28
+  size: 2921
+  timestamp: 1795923230259
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-platform-1.0.1-rhel9_1.conda
+  sha256: c165446220418b715754bf6559c9011212904cb3e30e928598288a37ff77daa3
+  depends:
+  - __glibc >=2.34
+  channel: null
+  timestamp: 1795923230789
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-shared-1.1.0-rocky8_0.conda
+  sha256: 3a067e5539053974465cb0bc12b59f9b197938436acf620a6f7db06482522440
+  md5: a8e00b14e9b3fabfc9ff4f594d39e37d
+  depends:
+  - __glibc >=2.28
+  size: 4494
+  timestamp: 1795923220318
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-static-1.0.0-rocky8_0.conda
+  sha256: 335e52bf26eba1761634473399726dfd6f5f7c63dc297151b0c03dd97a1f92da
+  md5: 08dacd743d4f182759dce1820f80ca0e
+  depends:
+  - vroom-demo-units >=1,<2
+  - __glibc >=2.28
+  size: 3076
+  timestamp: 1795923218854
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-cmake-1.0.0-portable_0.conda
+  noarch: false
+  sha256: 38029f667ffb9a67fc970da42a3d370b4717b1a0f981987e2291a0672e1ebda3
+  md5: c73a22f240c035f2457e937ce6d7dae8
+  size: 2396
+  timestamp: 1795923222230
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-coverage-theme-1.0.0-portable_0.conda
+  noarch: false
+  sha256: 43413524d7f6d7554e1e84ad7744abadb61f2194f2cb8a5365d13234b5e01314
+  md5: a49b8e2383d779180f1de7629653527e
+  depends:
+  - vroom-demo-gcovr 8.4.*
+  size: 3889
+  timestamp: 1795923227321
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-googletest-1.16.0-portable_0.conda
+  noarch: false
+  sha256: 1034c403061781a8827ee2ff0d5fe8e4318852c716bc3995620b5b056f4cb89c
+  md5: 01d704986a936182185e46b9e4318cba
+  size: 687897
+  timestamp: 1795923222794
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-messages-4.1.0-portable_0.conda
+  noarch: false
+  sha256: 7581cb5e1a36e14033277d4d4e41bfe536ba803a52f1239258f4e9d8bea9a58e
+  md5: 1bb8f3ed88071d04446221d167d20857
+  size: 3588
+  timestamp: 1795923229699
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-rules-2.3.0-portable_0.conda
+  noarch: false
+  sha256: f5af9bf2daef9cb07aafce2dc46dd4d31e75b8bd3dcd7846c61d56f10ee7a13b
+  md5: 6d9f6dce5612098b47444acc7c7a548b
+  size: 3528
+  timestamp: 1795923229158
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-runtime-1.0.0-portable_0.conda
+  noarch: false
+  sha256: 370df0dbcb09a35193ec164a5aa03a2252e979f20adb885b2f809eb0bfa99ec5
+  md5: 4de805bb67b1c8dcaca50979e8e5c60d
+  size: 2220
+  timestamp: 1795923228210
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-test-data-1.0.0-portable_0.conda
+  noarch: false
+  sha256: 5d894fc7937368b0c14ebbfe8f7d280de35385137dc3fcdb102e3ddd2d9c3ed4
+  md5: 940949524e2992a595fa37d33defadf6
+  size: 2244
+  timestamp: 1795923223986
+- conda: http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/noarch/vroom-demo-units-1.0.0-portable_0.conda
+  noarch: false
+  sha256: 0fc86aceab30010a7c31b3a056eb3a3267825acbfd99fce80456b9dfc69d8841
+  md5: b20d0742f0d78c7516ce493536ae5280
+  size: 2476
+  timestamp: 1795923216701
