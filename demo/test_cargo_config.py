@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-spec = spec_from_file_location("pass3_demo", Path(__file__).with_name("run.py"))
+spec = spec_from_file_location("pass4_demo", Path(__file__).with_name("run.py"))
 demo = module_from_spec(spec)
 spec.loader.exec_module(demo)
 
@@ -20,7 +20,7 @@ UNEXPECTED_INDEX = "sparse+https://registry.invalid/"
 class DemoCargoConfigTest(unittest.TestCase):
     def setUp(self):
         self.checkout = Path(self.enterContext(TemporaryDirectory())).resolve()
-        self.work = self.checkout / ".pass3"
+        self.work = self.checkout / ".pass4"
         self.work.mkdir()
 
     def assert_startup_refused(self, conflict, *args):

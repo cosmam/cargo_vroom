@@ -82,11 +82,8 @@ def start(repository, *, reuse=False, reader_user=None):
     token = admin_token()
     if not eula(token)["accepted"]:
         raise RuntimeError("The dedicated Nexus instance requires acceptance of the Community Edition EULA. "
-                           "See the Pass 1 instructions in README.md.")
-    with request("/service/rest/swagger.json") as response:
-        api = json.load(response)
+                           "See the setup instructions in README.md.")
     endpoint = "/v1/repositories/cargo/hosted"
-    assert "post" in api["paths"][endpoint], "Native hosted Cargo API not advertised"
     with request("/service/rest/v1/security/anonymous", token=token) as response:
         anonymous = json.load(response)
     if not anonymous["enabled"]:

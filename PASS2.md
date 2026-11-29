@@ -61,6 +61,18 @@ and Git source. Use standard Cargo commands such as
 `cargo update -p vroom-common --precise 1.1.0` for an intentional lock change.
 Keep the lockfile with the exact registry and Git identities used to create it.
 
+A consumer can add a normal library to the build feature in its manifest.
+
+~~~toml
+[features]
+build = ["dep:my-native-package"]
+
+[dependencies]
+my-native-package = { version = "1.1", registry = "vroom", optional = true }
+~~~
+
+Select `build` and use `cargo_make_available(my-native-package)` in CMake.
+
 ~~~bash
 python3 scripts/download.py --manifest Cargo.toml --no-default-features \
   --features build,rhel9 > cargo-metadata.json
@@ -107,7 +119,10 @@ Imported targets keep CMake's usual visibility rules. A producer can mark an
 imported target `GLOBAL` when sibling subdirectories need it. To use an
 existing FetchContent declaration, obtain its `SOURCE_DIR` with
 `cargo_get_path`. With CMake 3.27, use an excluded `add_subdirectory` when
-dependency install rules must stay out of the parent install.
+dependency install rules must stay out of the parent install. For a crate
+published with `--tar`, put its `CMakeLists.txt` at the root of the inner TAR.
+When the crate has no root `CMakeLists.txt`, the helper stages the inner TAR
+under the build directory by checksum and adds it the same way.
 [CMake 3.27 add_subdirectory](https://cmake.org/cmake/help/v3.27/command/add_subdirectory.html)
 
 In project mode, `cargo_resolve` tracks the consumer manifest and Cargo's
@@ -142,7 +157,7 @@ experimental consumer manifest. It generates the copy's lock once and reuses it
 across cold caches. Each bootstrap selects a distinct registry URL, and crate
 checksums depend on the published bytes. The generated lock stays with its
 fixture. The runner leaves the checkout's manifest and lock untouched. See
-[the Pass 3 walkthrough](DEMO.md#registry-and-lock-lifecycle) for the
+[the demo walkthrough](DEMO.md#registry-and-lock-lifecycle) for the
 demonstration's separate lock lifecycle.
 
 For a manual walkthrough, run `python3 experiments/pass2.py --shell`. It keeps
