@@ -41,5 +41,5 @@ The prohibitions above remain in force, including no merge without review, no de
 - [Pass 3 — End-to-end Cargo demonstration](instructions/pass-3.md) ([issue #3](https://github.com/cosmam/cargo_vroom/issues/3))
 - [Pass 4 — Simplify and qualify the Cargo demonstration](instructions/pass-4.md) ([issue #4](https://github.com/cosmam/cargo_vroom/issues/4))
 - [Conda — Native dependency management demonstration](instructions/conda.md) ([issue #6](https://github.com/cosmam/cargo_vroom/issues/6))
-- Pixi — issue #7; reuse the Conda packages and shared native workload.
+- [Pixi — Project-oriented native dependency management](instructions/pixi.md) ([issue #7](https://github.com/cosmam/cargo_vroom/issues/7))
 - Final comparison — issue #8; follows review of all three demonstrations.
