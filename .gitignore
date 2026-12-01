@@ -11,3 +11,6 @@ __pycache__/
 /install/
 /.pass4/
 /.conda-demo/
+
+/.pixi-demo/
+/pixi/.pixi/

@@ -4,6 +4,7 @@ Compare Cargo, Conda and Pixi as alternatives to Maven for native dependency
 management. Nexus hosts the artifacts, and CMake/CPack build and package the
 same synthetic C++ shipment quote application for each candidate.
 
+- [Run the Pixi demo](PIXI.md) with one workspace lock and the shared Nexus channel.
 - [Run the Conda demo](CONDA.md) with native locks and the shared Nexus channel.
 - [Run the Cargo demo](DEMO.md) end to end on x86-64 Ubuntu or qualify it in the pinned Rocky Linux 8 and 9 containers.
 - [Review the Cargo qualification](PASS4.md) for tested platforms, reproducibility and the comparison baseline.

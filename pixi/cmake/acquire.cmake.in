@@ -1,0 +1,11 @@
+function(vroom_acquire scope output)
+    include("@input_check@")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env
+        "RATTLER_AUTH_FILE=@CMAKE_CURRENT_BINARY_DIR@/pixi-auth.json"
+        "PIXI_CACHE_DIR=@VROOM_PIXI_CACHE@" "PIXI_HOME=@VROOM_PIXI_CACHE@/home"
+        "@VROOM_PIXI@" install --no-config --locked
+        --manifest-path "@VROOM_PIXI_WORKSPACE@/pixi.toml" --environment "${scope}"
+        COMMAND_ERROR_IS_FATAL ANY)
+    include("@input_check@")
+    set(${output} "@VROOM_PIXI_WORKSPACE@/.pixi/envs/${scope}/share/vroom" PARENT_SCOPE)
+endfunction()

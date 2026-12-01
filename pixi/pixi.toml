@@ -1,0 +1,44 @@
+[workspace]
+name = "vroom-pixi-demo"
+requires-pixi = "==0.85.0"
+channels = ["http://127.0.0.1:18081/repository/vroom-conda-frozen-v1"]
+platforms = [
+    { name = "glibc228", subdir = "linux-64", glibc = "2.28" },
+    { name = "glibc234", subdir = "linux-64", glibc = "2.34" },
+]
+
+[dependencies]
+vroom-demo-static = { version = "==1.0.0", build = "rocky8_0" }
+vroom-demo-shared = "==1.1.0"
+vroom-demo-generator = "==1.0.0"
+vroom-demo-cmake = "==1.0.0"
+
+[feature.test.dependencies]
+vroom-demo-googletest = "==1.16.0"
+vroom-demo-test-data = "==1.0.0"
+
+[feature.coverage.dependencies]
+vroom-demo-coverage-theme = "==1.0.0"
+
+[feature.install.dependencies]
+vroom-demo-runtime = "==1.0.0"
+
+[feature.package.dependencies]
+vroom-demo-rules = "==2.3.0"
+vroom-demo-messages = "==4.1.0"
+
+[feature.rhel8.dependencies]
+vroom-demo-platform = { version = "==1.0.1", build = "rhel8_0" }
+
+[feature.rhel9.dependencies]
+# Nexus CE 3.95.6 serves this archive but leaves it out of repodata.
+vroom-demo-platform = { url = "http://127.0.0.1:18081/repository/vroom-conda-frozen-v1/linux-64/vroom-demo-platform-1.0.1-rhel9_1.conda", sha256 = "c165446220418b715754bf6559c9011212904cb3e30e928598288a37ff77daa3" }
+
+[environments]
+default = { platforms = ["glibc228"], solve-group = "native" }
+test = { features = ["test"], no-default-feature = true, platforms = ["glibc228"], solve-group = "native" }
+coverage = { features = ["coverage"], no-default-feature = true, platforms = ["glibc228"] }
+install = { features = ["install"], no-default-feature = true, platforms = ["glibc228"] }
+package = { features = ["package"], no-default-feature = true, platforms = ["glibc228"] }
+rhel8 = { features = ["rhel8"], no-default-feature = true, platforms = ["glibc228"] }
+rhel9 = { features = ["rhel9"], no-default-feature = true, platforms = ["glibc234"] }
